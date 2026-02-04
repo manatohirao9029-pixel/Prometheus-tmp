@@ -1,0 +1,15 @@
+[Unit]
+Description=Directory Size Exporter
+After=network.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/home/monitoring/Prometheus-tmp-cdsl/prometheus/exporter/directory-size-exporter/venv/bin/python3 /home/monitoring/Prometheus-tmp-cdsl/prometheus/exporter/directory-size-exporter/directory-size-exporter.py
+Environment="DIRECTORIES=/var"
+Environment="INCLUDE_SUBDIRECTORIES=true"
+Environment="MAX_DEPTH=6"
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

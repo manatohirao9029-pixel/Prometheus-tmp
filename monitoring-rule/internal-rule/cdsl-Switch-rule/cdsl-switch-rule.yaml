@@ -1,0 +1,45 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: swich-rule
+  namespace: monitoring
+data:
+  swich-monitoring-rules.yml: |-
+    groups:
+    - name: Internal-Switch-Check
+      rules:
+      # ICMP
+      - alert: Internal_Switch_ICMP_Check
+        annotations:
+          alert_title: "{{ $labels.instance }} ICMP Not Connect"
+          description: "Instance {{ $labels.instance }} not connect"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Switch ICMP not connect"
+        expr: |
+          probe_success{job="Internal-ICMP-Switch"} == 0
+        for: 3m
+        labels:
+          severity: critical
+
+      # - alert: Swich-Monitoring-ICMP-Responce-time-1.0
+      #   annotations:
+      #     description: "job {{$labels.job}} Instance {{$labels.instance}} response-time-delay"
+      #     runbook_url: https://runbooks.prometheus-operator.dev/runbooks/alertmanager/alertmanagerfailedreload
+      #     summary: "ICMP response time delay"
+      #   expr: |-
+      #     probe_duration_seconds{job="ICMP-Swich"} >= 1.0
+      #   for: 3m
+      #   labels:
+      #     severity: warning
+
+      # - alert: Swich-Monitoring-ICMP-Responce-time-3.0
+      #   annotations:
+      #     description: "job {{$labels.job}} Instance {{$labels.instance}} response-time-delay"
+      #     runbook_url: https://runbooks.prometheus-operator.dev/runbooks/alertmanager/alertmanagerfailedreload
+      #     summary: "ICMP response time delay"
+      #   expr: |-
+      #     probe_duration_seconds{job="ICMP-Swich"} >= 3.0
+      #   for: 3m
+      #   labels:
+      #     severity: warning
+

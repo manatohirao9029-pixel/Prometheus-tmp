@@ -1,0 +1,281 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: doktor-prob-server-rule
+  namespace: monitoring
+data:
+  doktor-prob-server-monitoring-rules.yml: |-
+    groups:
+    - name: External-Clematis-Node-Check
+      rules:
+      ### ICMP
+      - alert: External_Clematis_Node_ICMP_Check
+        annotations:
+          alert_title: "Clematis Node {{$labels.instance}} ICMP not connect" 
+          description: "Instance {{$labels.instance}} not connect"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Doktor Server ICMP not connect"
+        expr: probe_success{job="External-ICMP-Doktor-prod"} == 0
+        for: 3m
+        labels:
+          severity: critical
+
+      - alert: External_Clematis_Node_SSH_Check
+        annotations:
+          alert_title: "Clematis Node {{$labels.instance}} SSH not connect"
+          description: "Instance {{$labels.instance}} not connect"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Doktor Server SSH not connect"
+        expr: probe_success{job="External-SSH-Doktor-prod"} == 0
+        for: 3m
+        labels:
+          severity: critical
+
+      - alert: External_Clematis_Node_Memory_Average_Usage_High_80
+        annotations:
+          alert_title: Clematis Node Memory Average Usage High 80%
+          description: "Node: {{$labels.instance}}, instance: {{$labels.instance}} Memory Usage High"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Memory Usage high"
+        expr: (sum(node_memory_MemTotal_bytes{job="External-doktor-prod-node"}) - sum(node_memory_MemAvailable_bytes{job="External-doktor-prod-node"})) / sum(node_memory_MemTotal_bytes{job="External-doktor-prod-node"}) * 100 >= 80
+        for: 3m
+        labels:
+          severity: warning
+
+      - alert: External_Clematis_Node_Memory_Average_Usage_High_90
+        annotations:
+          alert_title: "Clematis Node Memory Average Usage High 90%"
+          description: "Node: {{$labels.instance}}, instance: {{$labels.instance}} Memory Usage High"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Memory Usage high"
+        expr: (sum(node_memory_MemTotal_bytes{job="External-doktor-prod-node"}) - sum(node_memory_MemAvailable_bytes{job="External-doktor-prod-node"})) / sum(node_memory_MemTotal_bytes{job="External-doktor-prod-node"}) * 100 >= 90
+        for: 3m
+        labels:
+          severity: critical
+
+      - alert: External_Clematis_Node_Filesystem_Average_Usage_High_80
+        annotations:
+          alert_title: "Clematis Node Disk Average Usage High 80%"
+          description: "Node: {{$labels.instance}}, device: {{$labels.device}} Filesystem Usage high"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Filesystem Usage high"
+        expr: (1 - (sum(node_filesystem_avail_bytes{job="External-doktor-prod-node", mountpoint="/"}) / sum(node_filesystem_size_bytes{job="External-doktor-prod-node", mountpoint="/"}))) * 100 >= 80
+        for: 3m
+        labels:
+          severity: warning
+
+      - alert: External_Clematis_Node_Filesystem_Average_Usage_High_90
+        annotations:
+          alert_title: "Clematis Node Disk Average Usage High 90%"
+          description: "Node: {{$labels.instance}}, device: {{$labels.device}} Filesystem Usage high"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Filesystem Usage high"
+        expr: (1 - (sum(node_filesystem_avail_bytes{job="External-doktor-prod-node", mountpoint="/"}) / sum(node_filesystem_size_bytes{job="External-doktor-prod-node", mountpoint="/"}))) * 100 >= 90
+        for: 3m
+        labels:
+          severity: critical
+
+      - alert: External_Clematis_Node_Memory_Usage_High_90
+        annotations:
+          alert_title: "Clematis Node Memory Usage High {{$labels.instance}} 90%"
+          description: "Node: {{$labels.instance}}, instance: {{$labels.instance}} Memory Usage High"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Memory Usage high"
+        expr: (node_memory_MemTotal_bytes{job="External-doktor-prod-node"} - node_memory_MemAvailable_bytes{job="External-doktor-prod-node"}) / node_memory_MemTotal_bytes{job="External-doktor-prod-node"} * 100 >= 90
+        for: 3m
+        labels:
+          severity: critical
+
+      - alert: External_Clematis_Node_Filesystem_Usage_High_90
+        annotations:
+          alert_title: "Clematis Node {{$labels.instance}} Filesystem Usage High 90%"
+          description: "Node: {{$labels.instance}}, device: {{$labels.device}} Filesystem Usage high"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Filesystem Usage high"
+        expr: (1 - (node_filesystem_avail_bytes{job="External-doktor-prod-node",mountpoint="/"}) / node_filesystem_size_bytes{job="External-doktor-prod-node",mountpoint="/"}) * 100 >= 90
+        for: 3m
+        labels:
+          severity: critical
+
+      - alert: External_Clematis_Node_OOM_Kill
+        annotations:
+          description: "Node: {{$labels.instance}} process oom kill"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Node: process oom kill"
+        expr: node_vmstat_oom
+
+
+      ## 坂井実験用
+      # job="External-Doktor-http-page"に対して
+      - alert: External_Doktor_Front_Page_No_Response
+        annotations:
+          description: "front page no response {{$labels.instance}}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "front page no response"
+        expr: rate(probe_success{job="External-Doktor-http-page"}[1m]) != 0
+        for: 1s
+        labels:
+          severity: critical
+
+      - alert: External_Doktor_Front_Page_HTTP_Status_Code_Err
+        annotations:
+          description: "front page HTTP status code err {{$labels.instance}}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "status code err"
+        expr: rate(probe_http_status_code{job="External-Doktor-http-page"}[1m]) != 0
+        for: 1s
+        labels:
+          severity: warning
+
+      - alert: External_Doktor_Front_Page_Response_Time_Late_1s
+        annotations:
+          description: "front page HTTP response time late 1s {{$labels.instance}}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "response time late 1s"
+        expr: probe_duration_seconds{job="External-Doktor-http-page"} >= 1
+        for: 1s
+        labels:
+          severity: warning
+
+      - alert: External_Doktor_Front_Page_Response_Time_Late_3s
+        annotations:
+          description: "front page HTTP response time late 3s {{$labels.instance}}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "response time late 3s"
+        expr: probe_duration_seconds{job="External-Doktor-http-page"} >= 3
+        for: 1s
+        labels:
+          severity: critical
+
+      
+      # job="External-Doktor-http-page-paper"に対して
+      - alert: External_Doktor_Front_Page_No_Response_paper
+        annotations:
+          description: "front page no response {{$labels.instance}}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "front page no response"
+        expr: rate(probe_success{job="External-Doktor-http-page-paper"}[1m]) != 0
+        for: 1s
+        labels:
+          severity: critical
+
+      - alert: External_Doktor_Front_Page_HTTP_Status_Code_Err_paper
+        annotations:
+          description: "front page HTTP status code err {{$labels.instance}}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "status code err"
+        expr: rate(probe_http_status_code{job="External-Doktor-http-page-paper"}[1m]) != 0
+        for: 1s
+        labels:
+          severity: warning
+
+      - alert: External_Doktor_Front_Page_Response_Time_Late_1s_paper
+        annotations:
+          description: "front page HTTP response time late 1s {{$labels.instance}}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "response time late 1s"
+        expr: probe_duration_seconds{job="External-Doktor-http-page-paper"} >= 1
+        for: 1s
+        labels:
+          severity: warning
+
+      - alert: External_Doktor_Front_Page_Response_Time_Late_3s_paper
+        annotations:
+          description: "front page HTTP response time late 3s {{$labels.instance}}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "response time late 3s"
+        expr: probe_duration_seconds{job="External-Doktor-http-page-paper"} >= 3
+        for: 1s
+        labels:
+          severity: critical
+
+
+      # job="External-Doktor-http-page-author"に対して
+      - alert: External_Doktor_Front_Page_No_Response_author
+        annotations:
+          description: "front page no response {{$labels.instance}}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "front page no response"
+        expr: rate(probe_success{job="External-Doktor-http-page-author"}[1m]) != 0
+        for: 1s
+        labels:
+          severity: critical
+
+      - alert: External_Doktor_Front_Page_HTTP_Status_Code_Err_author
+        annotations:
+          description: "front page HTTP status code err {{$labels.instance}}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "status code err"
+        expr: rate(probe_http_status_code{job="External-Doktor-http-page-author"}[1m]) != 0
+        for: 1s
+        labels:
+          severity: warning
+
+      - alert: External_Doktor_Front_Page_Response_Time_Late_1s_author
+        annotations:
+          description: "front page HTTP response time late 1s {{$labels.instance}}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "response time late 1s"
+        expr: probe_duration_seconds{job="External-Doktor-http-page-author"} >= 1
+        for: 1s
+        labels:
+          severity: warning
+
+      - alert: External_Doktor_Front_Page_Response_Time_Late_3s_author
+        annotations:
+          description: "front page HTTP response time late 3s {{$labels.instance}}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "response time late 3s"
+        expr: probe_duration_seconds{job="External-Doktor-http-page-author"} >= 3
+        for: 1s
+        labels:
+          severity: critical
+
+
+    #   # 坂井実験用
+    #   - alert: Test_Doktor_Front_Page_HTTP_Status_Code_Err
+    #     annotations:
+    #       description: "front page HTTP status code err {{$labels.instance}}"
+    #       runbook_url: https://cdsl-tut.esa.io/posts/3219
+    #       summary: "status code err"
+    #     expr: probe_http_status_code{job="External-Doktor-http-page"} >=400
+    #     for: 0s
+    #     labels:
+    #       severity: warning
+
+    #   # 坂井実験用
+    #   - alert: Test_Doktor_Front_Page_HTTP_Status_Code_Err_1s
+    #     annotations:
+    #       description: "front page HTTP status code err {{$labels.instance}}"
+    #       runbook_url: https://cdsl-tut.esa.io/posts/3219
+    #       summary: "status code err"
+    #     expr: probe_http_status_code{job="External-Doktor-http-page"} >=400
+    #     for: 1s
+    #     labels:
+    #       severity: warning
+      
+    #   # 坂井実験用
+    #   - alert: Test_Doktor_Front_Page_HTTP_Status_Code_Err_10s
+    #     annotations:
+    #       description: "front page HTTP status code err {{$labels.instance}}"
+    #       runbook_url: https://cdsl-tut.esa.io/posts/3219
+    #       summary: "status code err"
+    #     expr: probe_http_status_code{job="External-Doktor-http-page"} >= 400
+    #     for: 10s
+    #     labels:
+    #       severity: warning
+
+    #  # 坂井実験用
+    #   - alert: Test_Doktor_Front_Page_HTTP_Status_Code_Err_60s
+    #     annotations:
+    #       description: "front page HTTP status code err {{$labels.instance}}"
+    #       runbook_url: https://cdsl-tut.esa.io/posts/3219
+    #       summary: "status code err"
+    #     expr: probe_http_status_code{job="External-Doktor-http-page"} >= 400
+    #     for: 60s
+    #     labels:
+    #       severity: warning
+
+    
+
+

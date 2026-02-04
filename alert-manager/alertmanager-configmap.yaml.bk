@@ -1,0 +1,139 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager
+  namespace: alert
+data:
+  config.yml: |-
+    global:
+      resolve_timeout: 1m
+      slack_api_url: https://hooks.slack.com/services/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
+
+    inhibit_rules:
+      - equal:
+          - namespace
+          - alertname
+        source_matchers:
+          - severity = critical
+        target_matchers:
+          - severity =~ warning|info|attention
+      - equal:
+          - namespace
+          - alertname
+        source_matchers:
+          - severity = warning
+        target_matchers:
+          - severity = info
+      - equal:
+          - namespace
+        source_matchers:
+          - alertname = InfoInhibitor
+        target_matchers:
+          - severity = info
+      - target_matchers:
+          - alertname = InfoInhibitor
+
+    receivers:
+      - name: "null"
+      - name: slack_internal
+        slack_configs:
+          - channel: '#_alert_internal'
+            send_resolved: true
+            text: |-
+              {{ range $index, $alert := .Alerts }}
+                ---------------------------
+                *アラート:* {{ $alert.Annotations.alert_title }}
+                *概要:* {{ if $alert.Annotations.summary }}{{ $alert.Annotations.summary }}{{ else }}概要なし{{ end }}
+                *ランブック:* {{ if $alert.Annotations.runbook_url }}{{ $alert.Annotations.runbook_url }}{{ else }}https://github.com/prometheus-operator/runbooks/{{ end }}
+                *重大度:* {{ $alert.Labels.severity }}
+                *詳細情報:*
+                  • *alertname:* {{ $alert.Labels.alertname }}
+                  • *instance:* {{ if $alert.Labels.instance }}{{ $alert.Labels.instance }}{{ else }}N/A{{ end }}
+                  • *job:* {{ if $alert.Labels.job }}{{ $alert.Labels.job }}{{ else }}N/A{{ end }}
+                  • *description:* {{ if $alert.Annotations.description }}{{ $alert.Annotations.description }}{{ else }}説明なし{{ end }}
+              {{ end }}
+              ---------------------------
+            title: '[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] 監視イベント通知'
+
+      - name: slack_external
+        slack_configs:
+          - channel: '#_alert_doktor'
+            send_resolved: true
+            text: |-
+              {{ range $index, $alert := .Alerts }}
+                ---------------------------
+                *アラート:* {{ $alert.Annotations.alert_title }}
+                *概要:* {{ if $alert.Annotations.summary }}{{ $alert.Annotations.summary }}{{ else }}概要なし{{ end }}
+                *ランブック:* {{ if $alert.Annotations.runbook_url }}{{ $alert.Annotations.runbook_url }}{{ else }}https://github.com/prometheus-operator/runbooks/{{ end }}
+                *重大度:* {{ $alert.Labels.severity }}
+                *詳細情報:*
+                  • *alertname:* {{ $alert.Labels.alertname }}
+                  • *instance:* {{ if $alert.Labels.instance }}{{ $alert.Labels.instance }}{{ else }}N/A{{ end }}
+                  • *job:* {{ if $alert.Labels.job }}{{ $alert.Labels.job }}{{ else }}N/A{{ end }}
+                  • *description:* {{ if $alert.Annotations.description }}{{ $alert.Annotations.description }}{{ else }}説明なし{{ end }}
+              {{ end }}
+              ---------------------------
+            title: '[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] 監視イベント通知'
+        
+              #opsgenie_configs:
+              # - api_key: '79ed3d05-62fb-43aa-bba1-f5ef896d4d64'
+              #send_resolved: true
+              #priority: 'P3'
+
+      - name: slack_doktor_dev
+        slack_configs:
+          - channel: '#_alert_doktor_dev'
+            send_resolved: true
+            text: |-
+              {{ range $index, $alert := .Alerts }}
+                ---------------------------
+                *アラート:* {{ $alert.Annotations.alert_title }}
+                *概要:* {{ if $alert.Annotations.summary }}{{ $alert.Annotations.summary }}{{ else }}概要なし{{ end }}
+                *ランブック:* {{ if $alert.Annotations.runbook_url }}{{ $alert.Annotations.runbook_url }}{{ else }}https://github.com/prometheus-operator/runbooks/{{ end }}
+                *重大度:* {{ $alert.Labels.severity }}
+                *詳細情報:*
+                  • *alertname:* {{ $alert.Labels.alertname }}
+                  • *instance:* {{ if $alert.Labels.instance }}{{ $alert.Labels.instance }}{{ else }}N/A{{ end }}
+                  • *job:* {{ if $alert.Labels.job }}{{ $alert.Labels.job }}{{ else }}N/A{{ end }}
+                  • *description:* {{ if $alert.Annotations.description }}{{ $alert.Annotations.description }}{{ else }}説明なし{{ end }}
+              {{ end }}
+              ---------------------------
+            title: '[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] 監視イベント通知'
+      - name: 'redmine'
+        webhook_configs:
+          - url: 'http://monitoring-master-ml:32400/alert'
+            send_resolved: false
+          - url: 'http://c0117304-test.a910.tak-cslab:5005/webhook' #山崎さん用
+            send_resolved: true
+        
+
+    route:
+      group_interval: 5m
+      group_wait: 30s
+      group_by:
+        - instance
+        - alertname
+      repeat_interval: 12h
+      receiver: "redmine"
+      routes:
+        - receiver: "redmine"
+          continue: true
+        - match:
+            alertname: DeadMansSwitch
+          receiver: "null"
+        - match_re:
+            alertname: "External.*"
+          receiver: slack_external
+          continue: true
+        - match_re:
+            alertname: "Internal.*"
+          receiver: slack_internal
+          continue: true
+            #- match_re:
+            #    alertname: "Doktor Dev.*"
+            #  receiver: slack_doktor_dev
+            # continue: true
+            # - match_re:
+            #  alertname: "Test.*"
+            # receiver: slack_test
+            #  continue: true

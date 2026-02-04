@@ -1,0 +1,339 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: core-server-rule
+  namespace: monitoring
+data:
+  core-server-monitoring-rules.yml: |-
+    groups:
+    - name: Internal-Core-Server-Check
+      rules:
+      ### ICMP
+      - alert: Internal Core Server ICMP Check
+        annotations:
+          alert_title: "Internal {{ $labels.instance }} ICMP Check"
+          description: "Instance {{$labels.instance}} not connect"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Core Server ICMP not connect"
+        expr: |-
+          probe_success{job="Internal-ICMP-Core-server"} == 0
+        for: 3m
+        labels:
+          severity: critical
+          
+
+      # 10/07に追加したアラートルール
+
+      # Pod 単位
+      - alert: Internal Core Server Cluster Abnormal Pod Status
+        expr: kube_pod_status_phase{cluster="core-server-cluster",exported_namespace!="backup",namespace!="backup",phase="Running"} == 0 or kube_pod_deletion_timestamp > 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Core Server Cluster Abnormal Pod Detected: {{ $labels.namespace }}/{{ $labels.pod }} - {{ $labels.phase }}"
+          description: "Pod in {{$labels.exported_namespace}} is down"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Pod in {{$labels.exported_namespace}} is down"
+
+      - alert: Internal Core Server Cluster Pod Launch Failures
+        expr: sum_over_time(increase(kube_pod_container_status_restarts_total{cluster="core-server-cluster"}[1m])[5m:1m]) > 3
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Core Server Cluster Pod restart count 3 more: {{ $labels.namespace }}/{{ $labels.pod }}"
+          description: "Pod restart count 3 more: {{ $labels.namespace }}/{{ $labels.pod }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Pod restart count 3 more: {{ $labels.namespace }}/{{ $labels.pod }}"
+
+      - alert: Internal Core Server Cluster Abnormal pod status (Failed|Pending|Unknown)
+        expr: min_over_time(sum by (namespace, pod, phase) (kube_pod_status_phase{cluster="core-server-cluster",phase=~"Failed|Pending|Unknown"})[5m:1m]) > 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Core Server Cluster Abnormal Pod Detected: {{ $labels.namespace }}/{{ $labels.pod }} - {{ $labels.phase }}"
+          description: "Namespace: {{ $labels.namespace }} Pod: {{ $labels.pod }} status: {{ $labels.phase }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Abnormal pod status"
+
+      - alert: Internal Core Server Cluster Pod CPU Usage High
+        expr: |
+          100 * sum by(pod, namespace) (rate(container_cpu_usage_seconds_total{cluster="core-server-cluster",image!=""}[5m]))
+          /
+          clamp_min(sum by(pod, namespace) (container_spec_cpu_quota / container_spec_cpu_period), 0.001)
+          >= 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Core Server Cluster Pod CPU usage > 90%: {{ $labels.namespace }}/{{ $labels.pod }}"
+          description: "CPU usage exceeds 90%: {{ $labels.namespace }}/{{ $labels.pod }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Pod {{ $labels.pod }} CPU usage is over 90%"
+
+      - alert: Internal Core Server Cluster Pod Memory Usage High
+        expr: |
+          (sum by(pod, namespace) (container_memory_usage_bytes{cluster="core-server-cluster",image!=""})
+          /
+          sum by(pod, namespace) (container_spec_memory_limit_bytes{cluster="core-server-cluster",image!=""} > 0)) * 100 > 90
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Core Server Cluster Pod Memory usage > 90%: {{ $labels.namespace }}/{{ $labels.pod }}"
+          description: "Memory usage exceeds 90%: {{ $labels.namespace }}/{{ $labels.pod }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Pod {{ $labels.pod }} memory usage is over 90%"
+      
+      - alert: Internal Core Server Cluster KubernetesContainerOomKiller
+        expr: (kube_pod_container_status_restarts_total - kube_pod_container_status_restarts_total offset 10m >= 1) and ignoring (reason) min_over_time(kube_pod_container_status_last_terminated_reason{cluster="core-server-cluster",reason="OOMKilled"}[10m]) == 1
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Core Server Cluster Pod OOM Kill {{ $labels.namespace }}/{{ $labels.pod }}"
+          description: "Container {{ $labels.container }} in pod {{ $labels.namespace }}/{{ $labels.pod }} has been OOMKilled {{ $value }} times in the last 10 minutes.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
+          summary: Kubernetes Container oom killer (instance {{ $labels.instance }})
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+
+      - alert: Internal Core Server Cluster PV anomalies
+        expr: kube_persistentvolume_status_phase{cluster="core-server-cluster",phase=~"Failed|Pending"} > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Core Server Cluster PV: {{ $labels.persistentvolume }} Status: {{ $labels.phase }}"
+          description: "PV: {{ $labels.persistentvolume }} Status: {{ $labels.phase }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "PV anomalies"
+      
+      ### Node
+      - alert: Internal Core Server Cluster Node OOM Kill
+        annotations:
+          description: "Node: {{$labels.instance}} process oom kill"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Node: process oom kill"
+        expr: node_vmstat_oom_kill{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"} - node_vmstat_oom_kill{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"} offset 30m > 0 
+        for: 3m
+        labels:
+          severity: warning
+
+      # Node CPU
+      - alert: Internal Core Server Cluster Node CPU Usage High 80
+        expr: avg without (cpu) (rate(node_cpu_seconds_total{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100",mode!="idle"}[5m])) * 100 >= 80
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Core Server Cluster Node CPU usage > 80%: {{ $labels.instance }}"
+          description: "CPU usage exceeds 80%: {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Node {{ $labels.instance }} CPU usage is over 80%"
+
+      - alert: Internal Core Server Cluster Node CPU Usage High 90
+        expr: avg without (cpu) (rate(node_cpu_seconds_total{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100",mode!="idle"}[5m])) * 100 >= 90
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Core Server Cluster Node CPU usage > 90%: {{ $labels.instance }}"
+          description: "CPU usage exceeds 90%: {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Node {{ $labels.instance }} CPU usage is over 90%"
+
+      # Node Memory
+      - alert: Internal Core Server Cluster Node Memory Usage High 80
+        expr: (node_memory_MemTotal_bytes{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"} - node_memory_MemAvailable_bytes{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"}) / node_memory_MemTotal_bytes{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"} * 100 >= 80
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Core Server Cluster Node Memory usage > 80%: {{ $labels.instance }}"
+          description: "Memory usage exceeds 80%: {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Node {{ $labels.instance }} memory usage is over 80%"
+
+      - alert: Internal Core Server Cluster Node Memory Usage High 90
+        expr: (node_memory_MemTotal_bytes{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"} - node_memory_MemAvailable_bytes{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"}) / node_memory_MemTotal_bytes{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"} * 100 >= 90
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Core Server Cluster Node Memory usage > 90%: {{ $labels.instance }}"
+          description: "Memory usage exceeds 90%: {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Node {{ $labels.instance }} memory usage is over 90%"
+
+      - alert: Internal Core Server Cluster Node Memory Average Usage High 80
+        expr: avg((node_memory_MemTotal_bytes{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"} - node_memory_MemAvailable_bytes{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"}) / node_memory_MemTotal_bytes{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"} * 100) >= 80
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Core Server Cluster Node Memory usage > 80% (Average)"
+          description: "Average memory usage exceeds 80% across nodes"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Cluster average memory usage is over 80%"
+
+      - alert: Internal Core Server Cluster Node Memory Average Usage High 90
+        expr: avg((node_memory_MemTotal_bytes{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"} - node_memory_MemAvailable_bytes{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"}) / node_memory_MemTotal_bytes{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"} * 100) >= 90
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Core Server Cluster Node Memory usage > 90% (Average)"
+          description: "Average memory usage exceeds 90% across nodes"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Cluster average memory usage is over 90%"
+
+      # Node Filesystem
+      - alert: Internal Core Server Cluster Node Filesystem Usage High 80
+        expr: (1 - (node_filesystem_avail_bytes{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"} / node_filesystem_size_bytes{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"})) * 100 >= 80
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Core Server Cluster Node Filesystem Usage > 80%: {{ $labels.instance }}"
+          description: "Filesystem Usage exceeds 80%: {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Node {{ $labels.instance }} Filesystem Usage is over 80%"
+
+      - alert: Internal Core Server Cluster Node Filesystem Usage High 90
+        expr: (1 - (node_filesystem_avail_bytes{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"} / node_filesystem_size_bytes{instance=~"192.168.100.35:9100|192.168.100.36:9100|192.168.100.37:9100|192.168.100.38:9100"})) * 100 >= 90
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Core Server Cluster Node Filesystem Usage > 90%: {{ $labels.instance }}"
+          description: "Filesystem Usage exceeds 90%: {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Node {{ $labels.instance }} Filesystem Usage is over 90%"
+
+      - alert: Internal Core Server Cluster KubernetesNodeNotReady
+        expr: kube_node_status_condition{condition="Ready",status="true",node=~"core-s1|core-s2|core-s3|core-s4"} == 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Core Server Cluster Node {{ $labels.instance }}"
+          description: "Node {{ $labels.node }} is NotReady (status: {{ $labels.condition }})"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: Kubernetes Node not ready (instance {{ $labels.instance }})
+
+      ### DNS,DHCP周りの監視
+      #DNS
+      - alert: Internal Core Server DNS Response time delay 1.0
+        expr: probe_dns_duration_seconds{job="Internal-DNS-Check"} >= 1.0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Core Server DNS Response time delay {{ $labels.instance }} 1.0"
+          description: "Core Server DNS Response time delay {{ $labels.instance }} 1.0"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: DNS Response time delay {{ $labels.instance }}
+
+      - alert: Internal Core Server DNS Response time delay 1.0
+        expr: probe_dns_duration_seconds{job="Internal-DNS-Check"} >= 3.0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Core Server DNS Response time delay {{ $labels.instance }} 1.0"
+          description: "Core Server DNS Response time delay {{ $labels.instance }} 1.0"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: DNS Response time delay {{ $labels.instance }}
+
+      - alert: Internal Core Server DNS Recode Err
+        expr: probe_dns_answer_rrs{job="Internal-DNS-Check"} != 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Core Server DNS Recode Err {{ $labels.instance }}"
+          description: "Core Server DNS Recode Err {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: DNS Recode Err {{ $labels.instance }}
+
+      - alert: Internal Core Server DNS Authority Rrs
+        expr: probe_dns_authority_rrs{job="Internal-DNS-Check"} != 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Core Server DNS Authority rrs {{ $labels.instance }}"
+          description: "Core Server DNS Authority rrs {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: DNS Authority rrs {{ $labels.instance }}
+
+      - alert: Internal Core Server DNS Additional rrs
+        expr: probe_dns_authority_rrs{job="Internal-DNS-Check"} != 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Core Server DNS Additional rrs {{ $labels.instance }}"
+          description: "Core Server DNS Additional rrs {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: DNS Additional rrs {{ $labels.instance }}
+
+      ### 10/23に追加したアラートルール(kubelet )
+
+      - alert: Internal Core Server ClusterNodeDiskPressure
+        expr: kube_node_status_condition{condition="DiskPressure",status="true",cluster="core-server-cluster"} == 1
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Core Server Cluster Node: {{ $labels.node }} Status: {{ $labels.phase }}"
+          summary: "Disk pressure on Node ({{ $labels.node }})"
+          description: "Node {{ $labels.node }} is reporting disk pressure."
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+
+      - alert: Internal Core Server Cluster NodeMemoryPressure
+        expr: kube_node_status_condition{condition="MemoryPressure",status="true",cluster="core-server-cluster"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Core Server Cluster Node: {{ $labels.node }} Status: {{ $labels.phase }}"
+          summary: "Memory pressure on Node ({{ $labels.node }})"
+          description: "Node {{ $labels.node }} is reporting memory pressure."
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+
+      - alert: Internal Core Server Cluster PersistentVolumeUsageHigh
+        expr: (kubelet_volume_stats_used_bytes{cluster="core-server-cluster"} / kubelet_volume_stats_capacity_bytes{cluster="core-server-cluster"}) * 100 >= 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Core Server Cluster PV {{ $labels.persistentvolumeclaim }}"
+          summary: "PV usage high ({{ $labels.persistentvolumeclaim }})"
+          description: "PVC {{ $labels.persistentvolumeclaim }} in {{ $labels.namespace }} is using more than 90%."
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+
+      - alert: Internal Core Server Cluster PersistentVolumeFullSoon
+        expr: predict_linear(kubelet_volume_stats_available_bytes{cluster="core-server-cluster"}[6h], 24*3600) < 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Core Server Cluster PV {{ $labels.persistentvolumeclaim }}"
+          summary: "PV will be full soon ({{ $labels.persistentvolumeclaim }})"
+          description: "PVC {{ $labels.persistentvolumeclaim }} will run out of space within 24h."
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+
+      - alert: Internal Core Server Cluster PodNetworkErrors
+        expr: rate(container_network_receive_errors_total{cluster="core-server-cluster"}[5m]) + rate(container_network_transmit_errors_total{cluster="core-server-cluster"}[5m]) != 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Core Server Cluster PodNetworkErrors"
+          summary: "Pod network errors ({{ $labels.pod }})"
+          description: "Pod {{ $labels.pod }} in {{ $labels.namespace }} has network errors."
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+
+      ### ここまで

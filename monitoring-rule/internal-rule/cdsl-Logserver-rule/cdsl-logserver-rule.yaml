@@ -1,0 +1,55 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: logserver-rule
+  namespace: monitoring
+data:
+  logserver.yml: |-
+    groups:
+    - name: Internal-logserver-Monitoring-check
+      rules:
+      # logserver 上の Kibana HTTP 監視
+      - alert: Internal Kibana HTTP Not Connect
+        expr: probe_success{instance="http://ls-master:30056/"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Kibana HTTP not connect {{ $labels.instance }}"
+          description: "Kibana HTTP not connect: check URL → {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Kibana HTTP not connect"
+
+      - alert: Internal Kibana HTTP Status Code Error
+        expr: probe_http_status_code{instance="http://ls-master:30056/"} >= 400
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Kibana HTTP error {{ $labels.instance }}"
+          description: "Kibana HTTP error: check URL → {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Kibana HTTP error"
+
+      # logserver 上の Elasticsearch HTTP 監視
+      - alert: Internal Elasticsearch HTTP Not Connect
+        expr: probe_success{instance="http://ls-master.a910.tak-cslab.org:30092/"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Elasticsearch HTTP not connect {{ $labels.instance }}"
+          description: "Elasticsearch HTTP not connect: check URL → {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Elasticsearch HTTP not connect"
+
+      - alert: Internal Elasticsearch HTTP Status Code Error
+        expr: probe_http_status_code{instance="http://ls-master.a910.tak-cslab.org:30092/"} >= 400
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Elasticsearch HTTP error {{ $labels.instance }}"
+          description: "Elasticsearch HTTP error: check URL → {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Elasticsearch HTTP error"

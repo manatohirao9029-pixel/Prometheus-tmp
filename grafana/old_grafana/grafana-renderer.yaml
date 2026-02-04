@@ -1,0 +1,112 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: grafana
+  name: grafana
+  namespace: grafana
+spec:
+  selector:
+    matchLabels:
+      app: grafana
+  template:
+    metadata:
+      labels:
+        app: grafana
+    spec:
+      securityContext:
+        fsGroup: 472
+        supplementalGroups:
+          - 0
+      containers:
+        - name: grafana
+          image: grafana/grafana:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000
+              name: http-grafana
+              protocol: TCP
+          readinessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /robots.txt
+              port: 3000
+              scheme: HTTP
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            successThreshold: 1
+            timeoutSeconds: 2
+          livenessProbe:
+            failureThreshold: 3
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            successThreshold: 1
+            tcpSocket:
+              port: 3000
+            timeoutSeconds: 1
+          resources:
+            requests:
+              cpu: 250m
+              memory: 750Mi
+          volumeMounts:
+            - mountPath: /var/lib/grafana
+              name: grafana-pv
+#変更した点
+          env:
+            - name: GF_RENDERING_SERVER_URL
+              value: "http://renderer:8081/render"  # rendererコンテナのURL
+            - name: GF_RENDERING_CALLBACK_URL
+              value: "http://grafana:3000/"  # GrafanaのURL
+            - name: GF_LOG_FILTERS
+              value: rendering:debug
+        - name: renderer
+          image: grafana/grafana-image-renderer:latest  # Image Rendererコンテナ
+          ports:
+            - containerPort: 8081  # デフォルトのポート
+          resources:
+            limits:
+              memory: 2Gi
+              cpu: 2000m
+          env:
+            - name: XDG_CONFIG_HOME
+              value: "/tmp/.chromium"
+            - name: XDG_CACHE_HOME
+              value: "/tmp/.chromium"
+
+      volumes:
+        - name: grafana-pv
+          persistentVolumeClaim:
+            claimName: grafana-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: grafana
+spec:
+  ports:
+    - port: 3000
+      protocol: TCP
+      targetPort: http-grafana
+      nodePort: 30080
+  selector:
+    app: grafana
+  sessionAffinity: None
+  type: NodePort
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: renderer
+  namespace: grafana
+spec:
+  selector:
+    app: grafana
+  ports:
+    - name: renderer
+      protocol: TCP
+      port: 8081
+      targetPort: 8081
+  type: ClusterIP
+

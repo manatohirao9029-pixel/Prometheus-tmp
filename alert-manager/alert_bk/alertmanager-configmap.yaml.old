@@ -1,0 +1,83 @@
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  name: alertmanager
+data:
+  config.yml: |-
+    global:
+      resolve_timeout: 1m
+      slack_api_url: https://hooks.slack.com/services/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
+
+    inhibit_rules:
+      # 抑制ルールの設定。クリティカルや警告などの異なる重要度のアラートが重複するのを抑制する。
+      - equal:
+        - namespace
+        - alertname
+        source_matchers:
+          - severity = critical
+        target_matchers:
+          - severity =~ warning|info|attention
+      - equal:
+        - namespace
+        - alertname
+        source_matchers:
+          - severity = warning
+        target_matchers:
+          - severity = info
+      - equal:
+        - namespace
+        source_matchers:
+          - alertname = InfoInhibitor
+        target_matchers:
+          - severity = info
+      - target_matchers:
+          - alertname = InfoInhibitor
+
+    receivers:
+      # レシーバーの設定
+      - name: "null"
+      - name: slack
+        slack_configs:
+          - channel: '#alert-experiment-aproach'  # 通知を送信するSlackのチャンネル
+            send_resolved: true
+            text: |-
+              {{ range .Alerts }}
+                *アラート:* {{ .Labels.alertname }} - `{{ .Labels.severity }}`
+                *説明:* {{ if .Annotations.description }}{{ .Annotations.description }}{{ else }}説明なし{{ end }}
+                *ランブック:* {{ if .Annotations.runbook_url }}{{ .Annotations.runbook_url }}{{ else }}https://github.com/prometheus-operator/runbooks/{{ end }}
+                *詳細:*
+                  • *alertname:* `{{ .Labels.alertname }}`
+                  • *instance:* {{ if .Labels.instance }}`{{ .Labels.instance }}`{{ else }}`N/A`{{ end }}
+                  {{ if (and (not .Labels.namespace) (not .Labels.exported_namespace) (not .Labels.pod)) }}• *id:* {{ if .Labels.id }} `{{ .Labels.id }}` {{ else }} `N/A` {{ end }}
+                  {{ else }}• *namespace:* `{{ if .Labels.namespace }}{{ .Labels.namespace }}{{ else }}N/A{{ end }}`
+                  • *exported_namespace:* `{{ if .Labels.exported_namespace }}{{ .Labels.exported_namespace }}{{ else }}N/A{{ end }}`
+                  • *pod:* {{ if .Labels.pod }}`{{ .Labels.pod }}`{{ else }}`N/A`{{ end }}
+                  {{ end }}• *job:* {{ if .Labels.job }}`{{ .Labels.job }}`{{ else }}`N/A`{{ end }}
+                  {{ if eq .Labels.severity "critical" }}• *manager:* <@{{ .Labels.slack_user_id }}>
+                  {{ end }}
+              {{ end }}
+            title: '[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] 監視イベント通知'
+
+      - name: flask
+        webhook_configs:
+          - url: 'http://monitoring-master:5000/alert'  # Flaskサーバにアラートを送信
+
+    route:
+      # メインのルーティング設定
+      group_by:
+        - job
+      group_interval: 5m
+      group_wait: 5m
+      repeat_interval: 12h
+      receiver: "null"  # デフォルトレシーバを "null" に設定
+      routes:
+        - match:
+            alertname: DeadMansSwitch
+          receiver: "null"
+        - receiver: slack  # Slackに通知を送信
+          #continue: true   # 続行して次のレシーバにも通知
+        - receiver: flask  # Flaskにも同じアラートを送信
+
+    templates:
+      - /etc/alertmanager/config/*.tmpl  # テンプレートファイルのパス
+

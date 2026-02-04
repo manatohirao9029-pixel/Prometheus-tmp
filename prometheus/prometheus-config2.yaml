@@ -1,0 +1,827 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: monitoring
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+
+      external_labels:
+        cluster: monitoring-cluster
+        replica: prometheus-0
+
+    alerting:
+      alertmanagers:
+        - static_configs:
+            - targets:
+                - monitoring-master-ml:32500
+
+    rule_files:
+      - "/etc/prometheus/rules/*.yml"
+      
+    remote_read:
+      - url: "http://192.168.100.35:30900/api/v1/read"
+        read_recent: true
+        filter_external_labels: false
+
+    scrape_configs:
+      ##### [monitoring-target-internal]
+      ## [ICMP]
+      - job_name: 'Internal-ICMP-Router' #Routerオンリ
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [icmp]
+        static_configs:
+          - targets:
+              - 192.168.100.1  # ASUS TUF-AX5400 (ルータ1)
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+      - job_name: 'Internal-ICMP-Switch' #Swichオンリ
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [icmp]
+        static_configs:
+          - targets:
+            - 192.168.100.10 #TP LINK TL-SG116E(SW-Local1)
+            - 192.168.100.11 #TP LINK TL-SG116E(SW-Local3)
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+      - job_name: 'Internal-ICMP-Firewall' #Farewallオンリ
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [icmp]
+        static_configs:
+          - targets:
+            - 192.168.100.15 #Buffalo WSR-2533DHPL(Router to DMZ)
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+      - job_name: 'Internal-ICMP-NAS' #NASオンリ
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [icmp]
+        static_configs:
+          - targets:
+              - natadecoco.a910.tak-cslab.org #192.168.100.3 #Synology DS1621xs+(Natadecoco)
+              - tapioca.a910.tak-cslab.org #192.168.100.5 #Synology DS1618+(Tapioca)
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+      - job_name: 'Internal-ICMP-ESXi-Host' ###ESXiが入った物理機器オンリ
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [icmp]
+        static_configs:
+          - targets:
+            - plum.a910.tak-cslab.org #192.168.100.21 # plum (ESXi)
+            - jasmine.a910.tak-cslab.org #192.168.100.22 # jasmine (ESXi)
+            - rose.a910.tak-cslab.org #192.168.100.23 # rose (ESXi)
+            - lotus.a910.tak-cslab.org #192.168.100.24 # lotus (ESXi)
+            - violet.a910.tak-cslab.org #192.168.100.25 # violet (ESXi)
+            - mint.a910.tak-cslab.org #192.168.100.26 # mint (ESXi)
+            - lily.a910.tak-cslab.org #192.168.100.27 # lily (ESXi)
+            - 192.168.100.32 # Canele (ESXi)
+            - 192.168.100.33 # Makaron (ESXi)
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+      # - job_name: 'Internal-ICMP-ESXi-Host-Core' ###ESXiが入った物理機器オンリ
+      #   scrape_interval: 30s
+      #   metrics_path: /probe
+      #   params:
+      #     module: [icmp]
+      #   static_configs:
+      #     - targets:
+      #       - 192.168.100.32 # Canele (ESXi)
+      #       - 192.168.100.33 # Makaron (ESXi)
+      #   relabel_configs:
+      #     - source_labels: [__address__]
+      #       target_label: __param_target
+      #     - source_labels: [__param_target]
+      #       target_label: instance
+      #     - target_label: __address__
+      #       replacement: blackbox-m1:9115
+
+      - job_name: 'Internal-ICMP-Archive' #Archiveオンリ
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [icmp]
+        static_configs:
+          - targets:
+              - 192.168.100.31 #192.168.100.31 #Archive server
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+            
+      # Core-server(ICMP)
+      - job_name: 'Internal-ICMP-Core-server' #Core-serverオンリ
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [icmp]
+        static_configs:
+          - targets:
+            - 192.168.100.35 # Core-s1
+            - 192.168.100.36 # Core-s2
+            - 192.168.100.37 # Core-s3
+            - 192.168.100.38 # Core-s4
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+      ## [SSH]
+      - job_name: 'Internal-SSH-NAS'
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [ssh_banner]
+        static_configs:
+          - targets:
+            - natadecoco:22  # natadecoco (NAS)
+            - tapioca:22  # tapioca (NAS)
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+      - job_name: 'Internal-SSH-Archive'
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [ssh_banner]
+        static_configs:
+          - targets:
+            - archive-s:22 # Archive server (アーカイブサーバー)
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+      - job_name: 'Internal-SSH-Core'
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [ssh_banner]
+        static_configs:
+          - targets:
+            - 192.168.100.35:22 # Core-s1
+            - 192.168.100.36:22 # Core-s2
+            - 192.168.100.37:22 # Core-s3
+            - 192.168.100.38:22 # Core-s4
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+     
+      ## [HTTP]
+      - job_name: "Internal-HTTP-ESXi"
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        static_configs:
+          - targets:
+            - plum #192.168.100.21 # plum (ESXi)
+            - jasmine #192.168.100.22 # jasmine (ESXi)
+            - rose #192.168.100.23 # rose (ESXi)
+            - lotus #192.168.100.24 # lotus (ESXi)
+            - violet #192.168.100.25 # violet (ESXi)
+            - mint #192.168.100.26 # mint (ESXi)
+            - lily #192.168.100.27 # lily (ESXi)
+            - 192.168.100.32 # Canele (ESXi)
+            - 192.168.100.33 # Makaron (ESXi)
+
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+      
+      - job_name: "Internal-HTTP-NAS"
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        static_configs:
+          - targets:
+            - natadecoco  # natadecoco (NAS)
+            - tapioca  # tapioca (NAS)
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+
+      ### ハイパーバイザ単位の監視(完成)
+      - job_name: 'Internal-ESXI_exporter' # ESXiExporter用
+        scrape_interval: 30s
+        static_configs:
+          - targets: ['monitoring-master-ml:32700'] # Jasmine
+          - targets: ['monitoring-master-ml:32702'] # Lotus
+          - targets: ['monitoring-master-ml:32704'] # Mint
+          - targets: ['monitoring-master-ml:32705'] # Plum
+          - targets: ['monitoring-master-ml:32701'] # Rose
+          - targets: ['monitoring-master-ml:32703'] # Violet
+          - targets: ['monitoring-master-ml:32706'] # Lily
+          # - targets: ['monitoring-master-ml:32707'] # Iris
+          - targets: ['monitoring-master-ml:32709'] # Canele
+          - targets: ['monitoring-master-ml:32708'] # Makaron
+
+      ### ここからNode単位(未完成)
+      - job_name: 'Internal-archive-node-exporter'
+        scrape_interval: 30s
+        static_configs:
+          - targets: ['192.168.100.31:9100']
+
+      # ### Core-serverの監視
+      # - job_name: 'Internal-Core-server-systemd-exporter'
+      #   scrape_interval: 30s
+      #   static_configs:
+      #     - targets: ['192.168.100.35:9558']
+      #     - targets: ['192.168.100.36:9558']
+      #     - targets: ['192.168.100.37:9558']
+      #     - targets: ['192.168.100.38:9558']
+
+      
+      ##### [monitoring-target-external]
+      ## [ICMP]
+      - job_name: 'External-ICMP-Router' #Routerオンリ
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [icmp]
+        static_configs:
+          - targets:
+              - 192.168.201.1  # ASUS Router 11ax(ルータ2)
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+      - job_name: 'External-ICMP-ESXi-Host' ###ESXiが入った物理機器オンリ
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [icmp]
+        static_configs:
+          - targets:
+            - 192.168.201.2  # Iris
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+      ## [HTTP]
+      - job_name: "External-HTTP-ESXi"
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        static_configs:
+          - targets:
+            - 192.168.201.2  # Iris
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+      ## ESXi(Irisに対するESXi-exporterの監視)
+      - job_name: 'External-ESXI_exporter' # ESXiExporter用
+        scrape_interval: 30s
+        static_configs:
+          - targets: ['monitoring-master-ml:32707'] # Iris
+      
+      ## External-Doktor-prod-icmp(ICMP)
+      - job_name: 'External-ICMP-Doktor-prod' 
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [icmp]
+        static_configs:
+          - targets:
+            - 192.168.201.8
+            - 192.168.201.9
+            - 192.168.201.10
+            - 192.168.201.11
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+      ## External-Doktor-prod-ssh(SSH)
+      - job_name: 'External-SSH-Doktor-prod'
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [ssh_banner]
+        static_configs:
+          - targets:
+            - 192.168.201.8:22
+            - 192.168.201.9:22
+            - 192.168.201.10:22
+            - 192.168.201.11:22
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+      ## Doktorの本番環境のノード
+      - job_name: 'External-doktor-prod-node'
+        scrape_interval: 30s
+        static_configs:
+          - targets: ['192.168.201.8:9100']
+          - targets: ['192.168.201.9:9100']
+          - targets: ['192.168.201.10:9100']
+          - targets: ['192.168.201.11:9100']
+
+      ## Doktorの本番環境のrook-ceph-exporter
+      - job_name: 'External-doktor-prod-rook-ceph-exporter'
+        scrape_interval: 30s
+        static_configs:
+          - targets: ['192.168.201.8:32100']
+          - targets: ['192.168.201.9:32100']
+          - targets: ['192.168.201.10:32100']
+          - targets: ['192.168.201.11:32100']
+
+      # OpenVPNに対する疎通確認
+      - job_name: 'External-ICMP-OpenVPN'
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [icmp]
+        static_configs:
+          - targets:
+              - 192.168.200.1
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: 192.168.201.8:32200
+
+      ## [HTTP]
+      - job_name: "External-Doktor-http-page"
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        static_configs:
+          - targets:
+            - http://192.168.201.8/
+            - http://192.168.201.9/
+            - http://192.168.201.10/
+            - http://192.168.201.11/
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: 192.168.201.8:32200
+
+
+        ## [HTTP]
+      - job_name: "External-Doktor-http-page-paper"
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        static_configs:
+          - targets:
+            - http://192.168.201.8/paper/12e2d4b9-f8f2-407b-990b-a1defb1c6316
+            - http://192.168.201.9/paper/12e2d4b9-f8f2-407b-990b-a1defb1c6316
+            - http://192.168.201.10/paper/12e2d4b9-f8f2-407b-990b-a1defb1c6316
+            - http://192.168.201.11/paper/12e2d4b9-f8f2-407b-990b-a1defb1c6316
+              # 
+            - http://192.168.201.8/paper/a8754fee-9b0f-4d3d-99a8-6b2b61f51205
+            - http://192.168.201.9/paper/a8754fee-9b0f-4d3d-99a8-6b2b61f51205
+            - http://192.168.201.10/paper/a8754fee-9b0f-4d3d-99a8-6b2b61f51205
+            - http://192.168.201.11/paper/a8754fee-9b0f-4d3d-99a8-6b2b61f51205
+              #
+            - http://192.168.201.8/paper/3786d3ab-dfbd-497c-92fd-1419427a61f8
+            - http://192.168.201.9/paper/3786d3ab-dfbd-497c-92fd-1419427a61f8
+            - http://192.168.201.10/paper/3786d3ab-dfbd-497c-92fd-1419427a61f8
+            - http://192.168.201.11/paper/3786d3ab-dfbd-497c-92fd-1419427a61f8
+              #
+            - http://192.168.201.8/paper/a98d4647-e252-492e-9a30-1565f574bf20
+            - http://192.168.201.9/paper/a98d4647-e252-492e-9a30-1565f574bf20
+            - http://192.168.201.10/paper/a98d4647-e252-492e-9a30-1565f574bf20
+            - http://192.168.201.11/paper/a98d4647-e252-492e-9a30-1565f574bf20
+              #
+            - http://192.168.201.8/paper/6bbb9072-1a5b-44c3-90f1-9803461e63cc
+            - http://192.168.201.9/paper/6bbb9072-1a5b-44c3-90f1-9803461e63cc
+            - http://192.168.201.10/paper/6bbb9072-1a5b-44c3-90f1-9803461e63cc
+            - http://192.168.201.11/paper/6bbb9072-1a5b-44c3-90f1-9803461e63cc
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: 192.168.201.8:32200
+
+        ## [HTTP]
+      - job_name: "External-Doktor-http-page-author"
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        static_configs:
+          - targets:
+            - http://192.168.201.8/author/66edd48c-f349-4344-be6f-a2c662d34a92
+            - http://192.168.201.9/author/66edd48c-f349-4344-be6f-a2c662d34a92
+            - http://192.168.201.10/author/66edd48c-f349-4344-be6f-a2c662d34a92
+            - http://192.168.201.11/author/66edd48c-f349-4344-be6f-a2c662d34a92
+            #
+            - http://192.168.201.8/author/1e724fe8-09d2-4aca-bfcd-1b9b07fba2b2
+            - http://192.168.201.9/author/1e724fe8-09d2-4aca-bfcd-1b9b07fba2b2
+            - http://192.168.201.10/author/1e724fe8-09d2-4aca-bfcd-1b9b07fba2b2
+            - http://192.168.201.11/author/1e724fe8-09d2-4aca-bfcd-1b9b07fba2b2
+            #
+            - http://192.168.201.8/author/a68bc8d9-f440-44e8-8668-05035785a7e5
+            - http://192.168.201.9/author/a68bc8d9-f440-44e8-8668-05035785a7e5
+            - http://192.168.201.10/author/a68bc8d9-f440-44e8-8668-05035785a7e5
+            - http://192.168.201.11/author/a68bc8d9-f440-44e8-8668-05035785a7e5
+            #
+            - http://192.168.201.8/author/fa025aeb-9068-4672-9569-10799ca56f5f
+            - http://192.168.201.9/author/fa025aeb-9068-4672-9569-10799ca56f5f
+            - http://192.168.201.10/author/fa025aeb-9068-4672-9569-10799ca56f5f
+            - http://192.168.201.11/author/fa025aeb-9068-4672-9569-10799ca56f5f
+            #
+            - http://192.168.201.8/author/3ab21789-51ab-4d3a-88ce-a9c1154a6310
+            - http://192.168.201.9/author/3ab21789-51ab-4d3a-88ce-a9c1154a6310
+            - http://192.168.201.10/author/3ab21789-51ab-4d3a-88ce-a9c1154a6310
+            - http://192.168.201.11/author/3ab21789-51ab-4d3a-88ce-a9c1154a6310
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: 192.168.201.8:32200
+        
+
+      ## Internal-esxi-backup(ESXiのバックアップ用のVM)
+      ## [ICMP]
+      - job_name: 'Internal-esxi-backup-ICMP' 
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [icmp]
+        static_configs:
+          - targets:
+            - 192.168.100.250
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+      ## [SSH]
+      - job_name: 'Internal-esxi-backup-SSH'
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [ssh_banner]
+        static_configs:
+          - targets:
+            - 192.168.100.250:22
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+      
+      - job_name: 'Internal-esxi-backup-node-exporter'
+        scrape_interval: 30s
+        static_configs:
+          - targets: ['192.168.100.250:9100']
+
+      - job_name: 'Internal-esxi-backup-systemd-exporter'
+        scrape_interval: 30s
+        static_configs:
+          - targets: ['192.168.100.250:9558']
+
+
+      #Lidar(ラズパイ)からIrisのVMへの疎通確認
+      - job_name: 'External-ICMP-lidar'
+        scrape_interval: 10s
+        metrics_path: /probe
+        params:
+          module: [icmp]
+        static_configs:
+          - targets:
+            - 192.168.201.4
+            - 192.168.201.6
+            - 192.168.201.7
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: 192.168.100.252:9115
+
+
+      #クライアントへIrisのLidarサーバーの8001, 8002番ポートからデータが送信されているかを確認
+      - job_name: 'Internal-output-port-lidar'
+        scrape_interval: 10s
+        static_configs:
+          - targets: ['c0a21137-client:9100']
+
+      #swichbot用exporter
+      - job_name: 'Internal-swichbot-exporter'
+        scrape_interval: 5m
+        static_configs:
+          - targets: ['monitoring-master-ml:32000']
+
+      #monitoring-clusterのnodeの/var内の使用容量の監視(c0a22100)
+      - job_name: 'monitoring-node-directory-size-exporter'
+        scrape_interval: 5m
+        static_configs:
+          - targets: ['monitoring-master-ml:9101']
+          - targets: ['monitoring-worker1:9101']
+
+
+      # - job_name: 'Internal_backup_pushgateway'
+      #   scrape_interval: 30s
+      #   static_configs:
+      #     - targets: ['monitoring-master-ml:30040']
+
+    
+
+      ### monitoring systemの監視
+      - job_name: 'Monitoring-cluster-node-exporter'
+        scrape_interval: 30s
+        static_configs:
+          - targets: ['monitoring-master-ml:9100']
+          - targets: ['monitoring-worker1:9100']
+
+      - job_name: 'kubernetes-nodes'
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        kubernetes_sd_configs:
+          - role: node
+        relabel_configs:
+          - action: labelmap
+            regex: __meta_kubernetes_node_label_(.+)
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            regex: (.+)
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/${1}/proxy/metrics/cadvisor
+          - target_label: cluster
+            replacement: monitoring-cluster
+
+      - job_name: 'kubernetes-pods'
+        kubernetes_sd_configs:
+          - role: pod
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            action: keep
+            regex: true
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            action: replace
+            target_label: __metrics_path__
+            regex: (.+)
+          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            action: replace
+            regex: ([^:]+)(?::\d+)?;(\d+)
+            replacement: $1:$2
+            target_label: __address__
+          - action: labelmap
+            regex: __meta_kubernetes_pod_label_(.+)
+          - source_labels: [__meta_kubernetes_namespace]
+            action: replace
+            target_label: kubernetes_namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            action: replace
+            target_label: kubernetes_pod_name
+          - target_label: cluster
+            replacement: monitoring-cluster
+
+      - job_name: "service_kube-state-metrics"
+        kubernetes_sd_configs:
+          - role: service
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_service_label_app_kubernetes_io_name]
+            action: keep
+            regex: kube-state-metrics
+          - action: labelmap
+            regex: __meta_kubernetes_service_label_(.+)
+          - source_labels: [__meta_kubernetes_namespace]
+            action: replace
+            target_label: namespace
+          - source_labels: [__meta_kubernetes_service_name]
+            action: replace
+            target_label: service
+          - target_label: cluster
+            replacement: monitoring-cluster
+
+      - job_name: 'kubelet'
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+          insecure_skip_verify: true
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        kubernetes_sd_configs:
+          - role: node
+        relabel_configs:
+          - action: labelmap
+            regex: __meta_kubernetes_node_label_(.+)
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            regex: (.+)
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/${1}/proxy/metrics
+          - target_label: cluster
+            replacement: monitoring-cluster
+
+      # Redmineの監視(未検証)
+      - job_name: "Internal-HTTP-Redmine"
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        static_configs:
+          - targets:
+            - http://monitoring-master-ml:32300/
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+      - job_name: "Internal-HTTP-Prometheus"
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        static_configs:
+          - targets:
+            - http://monitoring-master-ml:30900/
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+      - job_name: "Internal-HTTP-Grafana"
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        static_configs:
+          - targets:
+            - http://monitoring-master-ml:30080/
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+      
+      - job_name: "Internal-HTTP-kibena"
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        static_configs:
+          - targets:
+            - http://ls-master:30056/
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+
+      - job_name: "Internal-HTTP-Elasticsearch"
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        static_configs:
+          - targets:
+            - http://ls-master.a910.tak-cslab.org:30092/
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+       
+      - job_name: "Internal-DNS-Check"
+        scrape_interval: 30s
+        metrics_path: /probe
+        params:
+          module: [ls-master.a910.tak-cslab.org]   # ← 既存の特定DNSモジュールを使用
+        static_configs:
+          - targets:
+            - ls-master.a910.tak-cslab.org 
+            - monitoring-master-ml.a910.tak-cslab.org  
+        relabel_configs:
+          # probeモジュールのtargetにドメイン名を渡す
+          - source_labels: [__address__]
+            target_label: __param_target
+          # instanceラベルにドメイン名を表示
+          - source_labels: [__param_target]
+            target_label: instance
+          # probe先をblackbox exporterに置き換え
+          - target_label: __address__
+            replacement: blackbox-m1:9115
+          # monitoring-master-mlの場合は専用モジュールを使用
+          - source_labels: [__param_target]
+            regex: monitoring-master-ml\.a910\.tak-cslab\.org
+            target_label: __param_module
+            replacement: monitoring-master-ml.a910.tak-cslab.org

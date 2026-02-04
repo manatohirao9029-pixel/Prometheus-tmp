@@ -1,0 +1,109 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager
+  namespace: alert
+data:
+  config.yml: |-
+    global:
+      resolve_timeout: 1m
+      slack_api_url: https://hooks.slack.com/services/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
+
+    inhibit_rules:
+      - equal:
+          - namespace
+          - alertname
+        source_matchers:
+          - severity = critical
+        target_matchers:
+          - severity =~ warning|info|attention
+
+      - equal:
+          - namespace
+          - alertname
+        source_matchers:
+          - severity = warning
+        target_matchers:
+          - severity = info
+
+      - equal:
+          - namespace
+        source_matchers:
+          - alertname = InfoInhibitor
+        target_matchers:
+          - severity = info
+
+      - target_matchers:
+          - alertname = InfoInhibitor
+
+    receivers:
+      - name: "null"
+
+      - name: "redmine"
+        webhook_configs:
+          - url: "http://monitoring-master-ml:32400/alert"
+            send_resolved: false
+          #山崎さん実験用
+          - url: "http://c0117304-test:5005/alert"
+            send_resolved: false
+          - url: "http://c0117304-monitor:5005/alert"
+            send_resolved: false
+          ### 平尾実験用
+          #instanceごと
+          - url: "http://monitoring-master-ml:32750/alert"
+            send_resolved: false
+          #提案
+          - url: "http://autofil:10000/alert"
+            send_resolved: false
+          #アラート名ごと
+          - url: "http://autofil:11000/alert"
+            send_resolved: false
+          #Jobごと
+          - url: "http://autofil:12000/alert"
+            send_resolved: false
+          #timeごと
+          - url: "http://autofil:13000/alert"
+            send_resolved: false
+
+
+      - name: monitoring_c0a22069
+        slack_configs:
+          - channel: '#monitoring_c0a22069'
+            send_resolved: true
+            text: |-
+              {{ range $index, $alert := .Alerts }}
+              ---------------------------
+              *アラート:* {{ $alert.Annotations.alert_title }}
+              {{ end }}
+              ---------------------------
+            title: >-
+              [{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}]
+              監視イベント通知
+
+    route:
+      group_interval: 5m
+      group_wait: 30s
+      group_by:
+        - instance
+        - alertname
+      repeat_interval: 6h
+      receiver: "null"   # デフォルトは null に設定
+
+      routes:
+        # DeadMansSwitch は捨てる
+        - match:
+            alertname: DeadMansSwitch
+          receiver: "null"
+          continue: true
+          
+        # Internal / External を含む alertname は redmine に送信
+        - match_re:
+            alertname: ".*(Internal|External).*"
+          receiver: "redmine"
+          continue: true
+
+        # Test_* 系は Slack の monitoring_c0a22069 へ送信
+        - match_re:
+            alertname: "^Test_.*"
+          receiver: monitoring_c0a22069
+          continue: false

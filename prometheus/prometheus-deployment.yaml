@@ -1,0 +1,116 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: monitoring
+  labels:
+    app: prometheus
+spec:
+  replicas: 1
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 1
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app: prometheus
+  template:
+    metadata:
+      labels:
+        app: prometheus
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+    spec:
+      initContainers:
+      - name: init-chown-data
+        image: busybox
+        command: ["sh", "-c", "chmod -R 777 /prometheus"]
+        volumeMounts:
+        - name: data
+          mountPath: /prometheus
+      securityContext:
+        fsGroup: 65534   # これを追加するとPVもSidecarから書き込み可能
+      containers:
+      - name: prometheus
+        image: quay.io/prometheus/prometheus:v2.53.1
+        imagePullPolicy: IfNotPresent
+        args:
+          - '--storage.tsdb.path=/prometheus'
+          - '--config.file=/etc/prometheus/prometheus.yml'
+          - '--web.enable-admin-api'
+          - '--storage.tsdb.retention.time=31d'
+          - '--storage.tsdb.min-block-duration=2h'
+          - '--storage.tsdb.max-block-duration=2h'
+        ports:
+        - name: web
+          containerPort: 9090
+        volumeMounts:
+        - name: config-volume
+          mountPath: /etc/prometheus
+        - name: data
+          mountPath: /prometheus
+        - name: rules-volume
+          mountPath: /etc/prometheus/rules
+      - name: thanos-sidecar
+        image: quay.io/thanos/thanos:v0.34.0
+        args:
+          - sidecar
+          - --prometheus.url=http://127.0.0.1:9090
+          - --tsdb.path=/prometheus
+          - --grpc-address=0.0.0.0:10901
+          - --http-address=0.0.0.0:10902
+          - --objstore.config-file=/etc/thanos/objstore.yml
+        ports:
+        - name: grpc
+          containerPort: 10901
+        - name: http
+          containerPort: 10902
+        volumeMounts:
+        - name: data
+          mountPath: /prometheus
+        - name: objstore-config
+          mountPath: /etc/thanos
+      restartPolicy: Always
+      volumes:
+      - name: config-volume
+        configMap:
+          name: prometheus-config
+      - name: data
+        persistentVolumeClaim:
+          claimName: prometheus-pvc
+      - name: objstore-config
+        configMap:
+          name: thanos-objstore 
+      - name: rules-volume
+        projected:
+          sources:
+          - configMap:
+              name: router-rule
+          - configMap:
+              name: swich-rule
+          - configMap:
+              name: firewall-rule
+          - configMap:
+              name: nas-rule
+          - configMap:
+              name: esxi-rule
+          - configMap:
+              name: archive-server-rule
+          - configMap:
+              name: openvpn-rule
+          - configMap:
+              name: core-server-rule
+          - configMap:
+              name: doktor-prob-server-rule
+          - configMap:
+              name: esxi-rule-iris
+          - configMap:
+              name: esxi-backup-rule
+          - configMap:
+              name: lidar-server-rule 
+          - configMap:
+              name: monitoring-cluster-rule
+          - configMap:
+              name: logserver-rule

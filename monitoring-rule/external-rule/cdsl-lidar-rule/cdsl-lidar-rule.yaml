@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lidar-server-rule
+  namespace: monitoring
+data:
+  lidar-monitoring-rules.yml: |-
+    ### Trafic
+    groups:
+    - name: External-Lidar-System-Check
+      rules:
+      ### ICMP
+      - alert: External from Lidar to Iris ICMP-Check
+        annotations:
+          alert_title: "External {{ $labels.instance }} ICMP Check"
+          description: "External {{$labels.instance}} not connect"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "From Lidar to Iris ICMP not connect"
+        expr: |-
+          probe_success{job="External-ICMP-lidar"} == 0
+        for: 1m
+        labels:
+          severity: critical
+
+      - alert: External output Lidar data check port 8001
+        annotations:
+          alert_title: "External {{ $labels.instance }} data check port 8001"
+          description: "External {{$labels.instance}} not output"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Lidar data not output port 8001"
+        expr: |-
+          lidar_data_received{port="8001"} == 0
+        for: 12h
+        labels:
+          severity: critical
+
+      - alert: External output Lidar data check port 8002
+        annotations:
+          alert_title: "External {{ $labels.instance }} data check port 8002"          
+          description: "External {{$labels.instance}} not output"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Lidar data not output port 8002"
+        expr: |- 
+          lidar_data_received{port="8002"} == 0
+        for: 12h                                                                   
+        labels:
+          severity: critical

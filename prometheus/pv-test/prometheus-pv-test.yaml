@@ -1,0 +1,34 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: iscsi-pv
+spec:
+  capacity:
+    storage: 5Gi
+  persistentVolumeReclaimPolicy: Retain
+  accessModes:
+    - ReadWriteOnce
+  iscsi:
+    targetPortal: 192.168.100.5:5000
+    iqn: iqn.2000-01.com.synology:tapioca.Target-12.58838159382
+    lun: 1
+    fsType: xfs
+    chapAuthDiscovery: true 
+    chapAuthSession: true
+    readOnly: false 
+    secretRef:
+      name: iscsi-targetd-chap-secret
+---
+kind: PersistentVolumeClaim
+apiVersion: v1
+metadata:
+  name: iscsi-pvc
+  annotations:
+    volume.beta.kubernetes.io/persistent-volume: iscsi-pv
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+

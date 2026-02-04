@@ -1,0 +1,93 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: esxi-rule
+  namespace: monitoring
+data:
+  esxi-monitoring-rules.yml: |-
+    groups:
+    - name: Internal-ESXi-Check
+      rules:
+      - alert: Internal ESXi ICMP Check
+        annotations:
+          alert_title: "{{$labels.instance}} ICMP Not Connect"
+          description: "Instance {{$labels.instance}} not connect"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "ESXi ICMP not connect"
+        expr: |-
+          probe_success{job="Internal-ICMP-ESXi-Host"} == 0
+        for: 3m
+        labels:
+          severity: critical
+
+      - alert: Internal DataStore Connection Unavailable
+        annotations:
+          alert_title: "DS {{ $labels.ds_name }} Connection Unavailable"
+          description: "`Host: {{$labels.instance}}` Ds_name: `{{$labels.ds_name}}` Not Connection"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary:  "DataStore Not Connection"
+        expr: |-
+          vmware_datastore_accessible{ds_name!="StoreNAS-Backup-Canele",ds_name!="StoreNAS-Backup-Makaron",job="Internal-ESXI_exporter"} == 0
+        for: 3m
+        labels:
+          severity: critical
+
+      - alert: Internal Host CPU UsageHigh-Usage100%
+        annotations:
+          alert_title: "{{$labels.host_name}} CPU UsageHigh-Usage100%"
+          description: "Host Name: `{{$labels.host_name}}` CPU Usage 100%"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary:  "CPU Usage High"
+        expr: |-
+          (vmware_host_cpu_usage{job="Internal-ESXI_exporter"} / vmware_host_cpu_max{job="Internal-ESXI_exporter"}) * 100 >= 100
+        for: 3m
+        labels:
+          severity: critical
+
+      - alert: Internal HostMemoryUsageHigh-Usage80%
+        annotations:
+          alert_title: "{{$labels.host_name}} MemoryUsageHigh-Usage80%"
+          description: "Host Name: `{{$labels.host_name}}` Memory Usage 80%"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary:  "Memory Usage High"
+        expr: |-
+          vmware_host_memory_usage{job="Internal-ESXI_exporter"} / vmware_host_memory_max{job="Internal-ESXI_exporter"} * 100 >= 80
+        for: 3m
+        labels:
+          severity: critical
+
+      - alert: Internal HostMemoryUsageHigh-Usage90%
+        annotations:
+          alert_title: "{{$labels.host_name}} MemoryUsageHigh-Usage90%"
+          description: "Host Name: `{{$labels.host_name}}` Memory Usage 95%"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary:  "Memory Usage High"
+        expr: |-
+          vmware_host_memory_usage{job="Internal-ESXI_exporter"} / vmware_host_memory_max{job="Internal-ESXI_exporter"} * 100 >= 90
+        for: 3m
+        labels:
+          severity: critical
+
+      - alert: Internal DataStoreDiskUsageHigh-Usage 80%
+        annotations:
+          alert_title: "DataStore {{$labels.ds_name}} DiskUsageHigh-Usage 80%"
+          description: "Host Name: `{{$labels.instance}}`, Ds_name: `{{$labels.ds_name}}` Disk Usage High"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary:  "Disk Usage High"
+        expr: ((vmware_datastore_capacity_size{ds_name=~"StoreNAS.*|store-m2|datastore1",job="Internal-ESXI_exporter"} - vmware_datastore_freespace_size{ds_name=~"StoreNAS.*|store-m2|datastore1",job="Internal-ESXI_exporter"}) / vmware_datastore_capacity_size{ds_name=~"StoreNAS.*|store-m2|datastore1",job="Internal-ESXI_exporter"} * 100) >= 80 and ((vmware_datastore_capacity_size{ds_name=~"StoreNAS.*|store-m2|datastore1",job="Internal-ESXI_exporter"} - vmware_datastore_freespace_size{ds_name=~"StoreNAS.*|store-m2|datastore1",job="Internal-ESXI_exporter"}) / vmware_datastore_capacity_size{ds_name=~"StoreNAS.*|store-m2|datastore1",job="Internal-ESXI_exporter"} * 100) < 90 unless vmware_datastore_capacity_size{ds_name=~".*(Backup).*",job="Internal-ESXI_exporter"} 
+        for: 3h
+        labels:
+          severity: warning
+
+      - alert: Internal DataStoreDiskUsageHigh-Usage 90%
+        annotations:
+          alert_title: "DataStore {{$labels.ds_name}} DiskUsageHigh-Usage 90%"
+          description: "Host Name: `{{$labels.instance}}`, Ds_name: `{{$labels.ds_name}}` Disk Usage High"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary:  "Disk Usage High"
+        expr: ((vmware_datastore_capacity_size{ds_name=~"StoreNAS.*|store-m2|datastore1",job="Internal-ESXI_exporter"} - vmware_datastore_freespace_size{ds_name=~"StoreNAS.*|store-m2|datastore1",job="Internal-ESXI_exporter"}) / vmware_datastore_capacity_size{ds_name=~"StoreNAS.*|store-m2|datastore1",job="Internal-ESXI_exporter"} * 100) >= 90 unless vmware_datastore_capacity_size{ds_name=~".*(Backup).*",job="Internal-ESXI_exporter"}
+        for: 3h
+        labels:
+          severity: critical
+
+    

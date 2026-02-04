@@ -1,0 +1,113 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: esxi-rule-iris
+  namespace: monitoring
+data:
+  esxi-iris-monitoring-rules.yml: |-
+    groups:
+    - name: External-ESXi-Check
+      rules:
+      ### ICMP
+      - alert: External ESXi ICMP Check
+        annotations:
+          alert_title: "Host Iris ICMP not connect" 
+          description: "Instance {{$labels.instance}} not connect"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "ESXi ICMP not connect"
+        expr: |-
+          probe_success{job="External-ICMP-ESXi-Host"} == 0
+        for: 3m
+        labels:
+          severity: critical
+
+      - alert: External DataStore Connection Unavailable
+        annotations:
+          alert_title: "Host Iris Ds_name: `{{$labels.ds_name}}` Not Connection" 
+          description: "`Host: {{$labels.instance}}` Ds_name: `{{$labels.ds_name}}` Not Connection"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary:  "DataStore Not Connection"
+        expr: |-
+          vmware_datastore_accessible{job="External-ESXI_exporter", ds_name!="StoreNAS-Public"} == 0
+        for: 3m
+        labels:
+          severity: critical
+
+      - alert: External Host CPU UsageHigh-Usage100%
+        annotations:
+          alert_title: "{{$labels.host_name}} CPU UsageHigh-Usage100%"
+          description: "Host Name: `{{$labels.host_name}}` CPU Usage 100%"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary:  "CPU Usage High"
+        expr: |-
+          (vmware_host_cpu_usage{job="External-ESXI_exporter"} / vmware_host_cpu_max{job="External-ESXI_exporter"}) * 100 >= 100
+        for: 3m
+        labels:
+          severity: critical
+
+
+      - alert: External HostMemoryUsageHigh-Usage80%
+        annotations:
+          alert_title: "Host Iris Memory Usage High 80%"
+          description: "Host Name: `{{$labels.host_name}}` Memory Usage High"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary:  "Memory Usage High"
+        expr: |-
+          vmware_host_memory_usage{job="External-ESXI_exporter"} / vmware_host_memory_max{job="External-ESXI_exporter"} * 100 >= 80
+        for: 3m
+        labels:
+          severity: warning
+
+      - alert: External HostMemoryUsageHigh-Usage90%
+        annotations:
+          alert_title: "Host Iris Memory Usage High 90%"
+          description: "Host Name: `{{$labels.host_name}}` Memory Usage High"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary:  "Memory Usage High"
+        expr: |-
+          vmware_host_memory_usage{job="External-ESXI_exporter"} / vmware_host_memory_max{job="External-ESXI_exporter"} * 100 >= 90
+        for: 3m
+        labels:
+          severity: critical
+
+      - alert: External DataStoreDiskUsageHigh-Usage80%
+        annotations:
+          alert_title: "Host Iris Disk Usage high 80%"
+          description: "Host Name: `{{$labels.instance}}`, Ds_name: `{{$labels.ds_name}}` Disk Usage High"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary:  "Disk Usage High"
+        # expr: ((vmware_datastore_capacity_size{job="External-ESXI_exporter",ds_name="store-m2"} - vmware_datastore_freespace_size{job="External-ESXI_exporter",ds_name="store-m2"}) / vmware_datastore_capacity_size{job="External-ESXI_exporter",ds_name="store-m2"} * 100) >= 80
+        expr: |-
+          (1 - vmware_datastore_freespace_size{job="External-ESXI_exporter",ds_name="store-m2"} / vmware_datastore_capacity_size{job="External-ESXI_exporter",ds_name="store-m2"}) * 100 >= 80
+        for: 3m
+        labels:
+          severity: warning
+
+      - alert: External DataStoreDiskUsageHigh-Usage90%
+        annotations:
+          alert_title: "Host Iris Disk Usage high 90%"
+          description: "Host Name: `{{$labels.instance}}`, Ds_name: `{{$labels.ds_name}}` Disk Usage High"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary:  "Disk Usage High"
+        # expr: ((vmware_datastore_capacity_size{job="External-ESXI_exporter",ds_name="store-m2"} - vmware_datastore_freespace_size{job="External-ESXI_exporter",ds_name="store-m2"}) / vmware_datastore_capacity_size{job="External-ESXI_exporter",ds_name="store-m2"} * 100) >= 90
+        expr: |-
+          (1 - vmware_datastore_freespace_size{job="External-ESXI_exporter",ds_name="store-m2"} / vmware_datastore_capacity_size{job="External-ESXI_exporter",ds_name="store-m2"}) * 100 >= 90
+        for: 3m
+        labels:
+          severity: critical
+
+      # # テスト
+      # - alert: External DataStoreDiskUsageHigh-Usage10%-Test
+      #   annotations:
+      #     alert_title: "Test Host Iris Disk Usage 10%"
+      #     description: "Host Name: `{{$labels.instance}}`, Ds_name: `{{$labels.ds_name}}` Disk Usage High"
+      #     summary:  "Disk Usage High"
+      #   expr: |-
+      #     (1 - vmware_datastore_freespace_size{job="External-ESXI_exporter",ds_name="store-m2"} / vmware_datastore_capacity_size{job="External-ESXI_exporter",ds_name="store-m2"}) * 100 >= 10
+      #   for: 1m
+      #   labels:
+      #     severity: critical
+          
+
+
+      

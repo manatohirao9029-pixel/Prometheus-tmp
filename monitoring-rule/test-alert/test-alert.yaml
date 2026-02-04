@@ -1,0 +1,22 @@
+### テストアラート
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test-alert
+  namespace: monitoring
+data:
+  nas-monitoring-rules.yml: |-
+    groups:
+    - name: Internal-NAS-Check
+      rules:
+      - alert: NAS Test Alert
+        annotations:
+          alert_title: "Test Alert for NAS Monitoring"
+          description: "This is a test alert to verify rule configuration."
+          runbook_url: https://cdsl-tut.esa.io/posts/3114
+          summary: "Test alert for single instance"
+        expr: vector(1)
+        for: 1m
+        labels:
+          severity: warning
+        

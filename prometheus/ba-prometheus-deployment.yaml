@@ -1,0 +1,91 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: monitoring
+  labels:
+    app: prometheus
+spec:
+  replicas: 1
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 1
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app: prometheus
+  template:
+    metadata:
+      labels:
+        app: prometheus
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+    spec:
+      initContainers:
+      - name: init-chown-data
+        image: busybox
+        command: ["chown", "-R", "65534:65534", "/prometheus"]
+        volumeMounts:
+        - name: data
+          mountPath: /prometheus
+      containers:
+      - name: prometheus
+        image: quay.io/prometheus/prometheus:v2.53.1
+        imagePullPolicy: IfNotPresent
+        args:
+          - '--storage.tsdb.retention=100d'
+          - '--storage.tsdb.path=/prometheus'
+          - '--config.file=/etc/prometheus/prometheus.yml'
+          - "--web.enable-admin-api" #佐藤が追加　スナップショットに必要？
+        ports:
+        - name: web
+          containerPort: 9090
+        volumeMounts:
+        - name: config-volume
+          mountPath: /etc/prometheus
+        - name: data
+          mountPath: /prometheus
+        # - name: rules-volume
+        #   mountPath: /etc/prometheus/rules
+      restartPolicy: Always
+      volumes:
+      - name: config-volume
+        configMap:
+          name: prometheus-config
+      - name: data
+        persistentVolumeClaim:
+          claimName: prometheus-pvc
+      - name: rules-volume
+        projected:
+          sources:
+          - configMap:
+              name: monitoring-cluster-rule
+          - configMap:
+              name: router-rule
+          - configMap:
+              name: swich-rule
+          - configMap:
+              name: firewall-rule
+          - configMap:
+              name: nas-rule
+          - configMap:
+              name: esxi-rule
+          - configMap:
+              name: archive-server-rule
+          - configMap:
+              name: openvpn-rule
+          - configMap:
+              name: core-server-rule
+          - configMap:
+              name: doktor-prob-server-rule
+          - configMap:
+              name: esxi-rule-iris
+          - configMap:
+              name: doktor-dev-server-rule
+          - configMap:
+              name: esxi-backup-rule
+          - configMap:
+              name: lidar-server-rule 
+          

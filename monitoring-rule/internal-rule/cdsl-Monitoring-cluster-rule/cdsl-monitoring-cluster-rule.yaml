@@ -1,0 +1,501 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: monitoring-cluster-rule
+  namespace: monitoring
+data:
+  monitoring-cluster.yml: |-
+    groups:
+    - name: Internal-Monitoring-Cluster-Check
+      rules:
+      # Pod 単位
+      - alert: Internal Monitoring Cluster Abnormal pod status
+        expr: kube_pod_status_phase{cluster="monitoring-cluster",exported_namespace!="backup",phase="Running"} == 0 or kube_pod_deletion_timestamp > 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Monitoring Cluster Abnormal Pod Detected: {{ $labels.namespace }}/{{ $labels.pod }} - {{ $labels.phase }}"
+          description: "Pod in {{$labels.exported_namespace}} is down"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Pod in {{$labels.exported_namespace}} is down"
+
+      - alert: Internal Monitoring Cluster Pod launch failures
+        expr: sum_over_time(increase(kube_pod_container_status_restarts_total{cluster="monitoring-cluster"}[1m])[5m:1m]) > 3
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Monitoring Cluster Pod restart count 3 more: {{ $labels.namespace }}/{{ $labels.pod }}"
+          description: "Pod restart count 3 more: {{ $labels.namespace }}/{{ $labels.pod }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Pod restart count 3 more: {{ $labels.namespace }}/{{ $labels.pod }}"
+
+      - alert: Internal Monitoring Cluster Abnormal pod status (Failed|Pending|Unknown)
+        expr: min_over_time(sum by (namespace, pod, phase) (kube_pod_status_phase{cluster="monitoring-cluster",phase=~"Failed|Pending|Unknown"})[5m:1m]) > 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Monitoring Cluster Abnormal Pod Detected: {{ $labels.namespace }}/{{ $labels.pod }} - {{ $labels.phase }}"
+          description: "Namespace: {{ $labels.namespace }} Pod: {{ $labels.pod }} status: {{ $labels.phase }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Abnormal pod status"
+
+      - alert: Internal Monitoring Cluster Pod CPU Usage High
+        expr: |
+          100 * sum by(pod, namespace) (rate(container_cpu_usage_seconds_total{cluster="monitoring-cluster",image!=""}[5m]))
+          /
+          clamp_min(sum by(pod, namespace) (container_spec_cpu_quota / container_spec_cpu_period), 0.001)
+          >= 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Monitoring Cluster Pod CPU usage > 90%: {{ $labels.namespace }}/{{ $labels.pod }}"
+          description: "CPU usage exceeds 90%: {{ $labels.namespace }}/{{ $labels.pod }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Pod {{ $labels.pod }} CPU usage is over 90%"
+
+      - alert: Internal Monitoring Cluster Pod Memory Usage High
+        expr: |
+          (sum by(pod, namespace) (container_memory_usage_bytes{cluster="monitoring-cluster",image!=""})
+          /
+          sum by(pod, namespace) (container_spec_memory_limit_bytes{cluster="monitoring-cluster",image!=""} > 0)) * 100 > 90
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Monitoring Cluster Pod Memory usage > 90%: {{ $labels.namespace }}/{{ $labels.pod }}"
+          description: "Memory usage exceeds 90%: {{ $labels.namespace }}/{{ $labels.pod }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Pod {{ $labels.pod }} memory usage is over 90%"
+      
+      - alert: Internal Monitoring Cluster KubernetesContainerOomKiller
+        expr: (kube_pod_container_status_restarts_total - kube_pod_container_status_restarts_total offset 10m >= 1) and ignoring (reason) min_over_time(kube_pod_container_status_last_terminated_reason{cluster="monitoring-cluster",reason="OOMKilled"}[10m]) == 1
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Monitoring Cluster Pod OOM Kill {{ $labels.namespace }}/{{ $labels.pod }}"
+          description: "Container {{ $labels.container }} in pod {{ $labels.namespace }}/{{ $labels.pod }} has been OOMKilled {{ $value }} times in the last 10 minutes.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
+          summary: Kubernetes Container oom killer (instance {{ $labels.instance }})
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+
+      - alert: Internal Monitoring Cluster PV anomalies
+        expr: kube_persistentvolume_status_phase{cluster="monitoring-cluster",phase=~"Failed|Pending"} > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Monitoring Cluster PV: {{ $labels.persistentvolume }} Status: {{ $labels.phase }}"
+          description: "PV: {{ $labels.persistentvolume }} Status: {{ $labels.phase }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "PV anomalies"
+
+      ### ここから追加10/22
+      - alert: Internal Monitoring ClusterNodeNotReady
+        expr: kube_node_status_condition{condition="Ready",status="true",cluster="monitoring-cluster"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Monitoring Cluster Node: {{ $labels.node }} Status: {{ $labels.phase }}"
+          description: "Node {{ $labels.node }} has been in NotReady state for over 5 minutes."
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Node NotReady ({{ $labels.node }})"
+
+      - alert: Internal Monitoring ClusterNodeDiskPressure
+        expr: kube_node_status_condition{condition="DiskPressure",status="true",cluster="monitoring-cluster"} == 1
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Monitoring Cluster Node: {{ $labels.node }} Status: {{ $labels.phase }}"
+          summary: "Disk pressure on Node ({{ $labels.node }})"
+          description: "Node {{ $labels.node }} is reporting disk pressure."
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+
+      - alert: Internal Monitoring Cluster NodeMemoryPressure
+        expr: kube_node_status_condition{condition="MemoryPressure",status="true",cluster="monitoring-cluster"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Monitoring Cluster Node: {{ $labels.node }} Status: {{ $labels.phase }}"
+          summary: "Memory pressure on Node ({{ $labels.node }})"
+          description: "Node {{ $labels.node }} is reporting memory pressure."
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+
+      - alert: Internal Monitoring Cluster PersistentVolumeUsageHigh
+        expr: (kubelet_volume_stats_used_bytes{instance=~"monitoring-master-ml|monitoring-worker1"} / kubelet_volume_stats_capacity_bytes{instance=~"monitoring-master-ml|monitoring-worker1"}) * 100 >= 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Monitoring Cluster PV {{ $labels.persistentvolumeclaim }}"
+          summary: "PV usage high ({{ $labels.persistentvolumeclaim }})"
+          description: "PVC {{ $labels.persistentvolumeclaim }} in {{ $labels.namespace }} is using more than 90%."
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+
+      - alert: Internal Monitoring Cluster PersistentVolumeFullSoon
+        expr: predict_linear(kubelet_volume_stats_available_bytes{instance=~"monitoring-master-ml|monitoring-worker1"}[6h], 24*3600) < 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Monitoring Cluster PV {{ $labels.persistentvolumeclaim }}"
+          summary: "PV will be full soon ({{ $labels.persistentvolumeclaim }})"
+          description: "PVC {{ $labels.persistentvolumeclaim }} will run out of space within 24h."
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+
+      - alert: Internal Monitoring Cluster PodNetworkErrors
+        expr: rate(container_network_receive_errors_total{cluster="monitoring-cluster"}[5m]) + rate(container_network_transmit_errors_total{cluster="monitoring-cluster"}[5m]) != 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Monitoring Cluster PodNetworkErrors"
+          summary: "Pod network errors ({{ $labels.pod }})"
+          description: "Pod {{ $labels.pod }} in {{ $labels.namespace }} has network errors."
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+
+      ### ここまで
+
+      # Monitoring system 上の Redmine HTTP 監視
+      - alert: Internal Redmine HTTP Not Connect
+        expr: probe_success{instance="http://monitoring-master-ml:32300/"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Redmine HTTP not connect {{ $labels.instance }}"
+          description: "Redmine HTTP not connect: check URL → {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Redmine HTTP not connect"
+
+      - alert: Internal Redmine HTTP Status Code Error
+        expr: probe_http_status_code{instance="http://monitoring-master-ml:32300/"} >= 400
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Redmine HTTP error {{ $labels.instance }}"
+          description: "Redmine HTTP error: check URL → {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Redmine HTTP error"
+
+
+      # Monitoring system 上の Prometheus HTTP 監視
+      - alert: Internal Prometheus HTTP Not Connect
+        expr: probe_success{instance="http://monitoring-master-ml:30900/"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Prometheus HTTP not connect {{ $labels.instance }}"
+          description: "Prometheus HTTP not connect: check URL → {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Prometheus HTTP not connect"
+
+      - alert: Internal Prometheus HTTP Status Code Error
+        expr: probe_http_status_code{instance="http://monitoring-master-ml:30900/"} >= 400
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Prometheus HTTP error {{ $labels.instance }}"
+          description: "Prometheus HTTP error: check URL → {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Prometheus HTTP error"
+
+
+       # Monitoring system 上の Grafana HTTP 監視
+      - alert: Internal Grafana HTTP Not Connect
+        expr: probe_success{instance="http://monitoring-master-ml:30080/"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Grafana HTTP not connect {{ $labels.instance }}"
+          description: "Grafana HTTP not connect: check URL → {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Grafana HTTP not connect"
+
+      - alert: Internal Grafana HTTP Status Code Error
+        expr: probe_http_status_code{instance="http://monitoring-master-ml:30080/"} >= 400
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Grafana HTTP error {{ $labels.instance }}"
+          description: "Grafana HTTP error: check URL → {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Grafana HTTP error"
+      
+      ### Node
+      - alert: Internal Monitoring Cluster Node OOM Kill
+        annotations:
+          description: "Node: {{$labels.instance}} process oom kill"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Node: process oom kill"
+        expr: node_vmstat_oom_kill{job="Monitoring-cluster-node-exporter"} - node_vmstat_oom_kill{job="Monitoring-cluster-node-exporter"} offset 30m > 0 
+        for: 3m
+        labels:
+          severity: warning
+
+      # Node CPU
+      - alert: Internal Monitoring Cluster Node CPU Usage High 80
+        expr: avg without (cpu) (rate(node_cpu_seconds_total{job="Monitoring-cluster-node-exporter", mode!="idle"}[5m])) * 100 >= 80 and avg without (cpu) (rate(node_cpu_seconds_total{job="Monitoring-cluster-node-exporter", mode!="idle"}[5m])) * 100 < 90
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Monitoring Cluster Node CPU usage > 80%: {{ $labels.instance }}"
+          description: "CPU usage exceeds 80%: {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Node {{ $labels.instance }} CPU usage is over 80%"
+
+      - alert: Internal Monitoring Cluster Node CPU Usage High 90
+        expr: avg without (cpu) (rate(node_cpu_seconds_total{job="Monitoring-cluster-node-exporter", mode!="idle"}[5m])) * 100 >= 90
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Monitoring Cluster Node CPU usage > 90%: {{ $labels.instance }}"
+          description: "CPU usage exceeds 90%: {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Node {{ $labels.instance }} CPU usage is over 90%"
+
+      # Node Memory
+      - alert: Internal Monitoring Cluster Node Memory Usage High 80
+        expr: (node_memory_MemTotal_bytes{job="Monitoring-cluster-node-exporter"} - node_memory_MemAvailable_bytes{job="Monitoring-cluster-node-exporter"}) / node_memory_MemTotal_bytes{job="Monitoring-cluster-node-exporter"} * 100 >= 80 and (node_memory_MemTotal_bytes{job="Monitoring-cluster-node-exporter"} - node_memory_MemAvailable_bytes{job="Monitoring-cluster-node-exporter"}) / node_memory_MemTotal_bytes{job="Monitoring-cluster-node-exporter"} * 100 < 90
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Monitoring Cluster Node Memory usage > 80%: {{ $labels.instance }}"
+          description: "Memory usage exceeds 80%: {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Node {{ $labels.instance }} memory usage is over 80%"
+
+      - alert: Internal Monitoring Cluster Node Memory Usage High 90
+        expr: (node_memory_MemTotal_bytes{job="Monitoring-cluster-node-exporter"} - node_memory_MemAvailable_bytes{job="Monitoring-cluster-node-exporter"}) / node_memory_MemTotal_bytes{job="Monitoring-cluster-node-exporter"} * 100 >= 90
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Monitoring Cluster Node Memory usage > 90%: {{ $labels.instance }}"
+          description: "Memory usage exceeds 90%: {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Node {{ $labels.instance }} memory usage is over 90%"
+
+      - alert: Internal Monitoring Cluster Node Memory Average Usage High 80
+        expr: avg((node_memory_MemTotal_bytes{job="Monitoring-cluster-node-exporter"} - node_memory_MemAvailable_bytes{job="Monitoring-cluster-node-exporter"}) / node_memory_MemTotal_bytes{job="Monitoring-cluster-node-exporter"} * 100) >= 80 and avg((node_memory_MemTotal_bytes{job="Monitoring-cluster-node-exporter"} - node_memory_MemAvailable_bytes{job="Monitoring-cluster-node-exporter"}) / node_memory_MemTotal_bytes{job="Monitoring-cluster-node-exporter"} * 100) < 90
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Monitoring Cluster Node Memory usage > 80% (Average)"
+          description: "Average memory usage exceeds 80% across nodes"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Cluster average memory usage is over 80%"
+
+      - alert: Internal Monitoring Cluster Node Memory Average Usage High 90
+        expr: avg((node_memory_MemTotal_bytes{job="Monitoring-cluster-node-exporter"} - node_memory_MemAvailable_bytes{job="Monitoring-cluster-node-exporter"}) / node_memory_MemTotal_bytes{job="Monitoring-cluster-node-exporter"} * 100) >= 90
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Monitoring Cluster Node Memory usage > 90% (Average)"
+          description: "Average memory usage exceeds 90% across nodes"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Cluster average memory usage is over 90%"
+
+      # Node Filesystem
+      - alert: Internal Monitoring Cluster Node Filesystem Usage High 80
+        expr: (1 - (node_filesystem_avail_bytes{job="Monitoring-cluster-node-exporter"} / node_filesystem_size_bytes{job="Monitoring-cluster-node-exporter"})) * 100 >= 80 and (1 - (node_filesystem_avail_bytes{job="Monitoring-cluster-node-exporter"} / node_filesystem_size_bytes{job="Monitoring-cluster-node-exporter"})) * 100 < 90
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          alert_title: "Monitoring Cluster Node Filesystem Usage > 80%: {{ $labels.instance }}"
+          description: "Filesystem Usage exceeds 80%: {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Node {{ $labels.instance }} Filesystem Usage is over 80%"
+
+      - alert: Internal Monitoring Cluster Node Filesystem Usage High 90
+        expr: (1 - (node_filesystem_avail_bytes{job="Monitoring-cluster-node-exporter"} / node_filesystem_size_bytes{job="Monitoring-cluster-node-exporter"})) * 100 >= 90
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Monitoring Cluster Node Filesystem Usage > 90%: {{ $labels.instance }}"
+          description: "Filesystem Usage exceeds 90%: {{ $labels.instance }}"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: "Node {{ $labels.instance }} Filesystem Usage is over 90%"
+
+      - alert: Internal Monitoring Cluster KubernetesNodeNotReady
+        expr: kube_node_status_condition{condition="Ready",status="true",node=~"monitoring-master-ml|monitoring-worker1"} == 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          alert_title: "Monitoring Cluster Node {{ $labels.instance }}"
+          description: "Node {{ $labels.node }} is NotReady (status: {{ $labels.condition }})"
+          runbook_url: https://cdsl-tut.esa.io/posts/3219
+          summary: Kubernetes Node not ready (instance {{ $labels.instance }})
+          
+     
+     
+
+
+# これいらないと思うから抜きます．
+          # - alert: Internal Over 1,000 pending pods
+          #   annotations:
+          #     alert_title: "Internal {{ $labels.container }} Over 1,000 pending pods"
+          #     description: |-
+          #       This rule triggers alerts if the number of pending pods exceeds 1,000 within the last 5 minutes.
+          #     runbook_url: |-
+          #       This issue occurs because the specifications of the cluster cannot meet the requirements for scheduling more than 1,000 pods. ACK Pro clusters provide enhanced capabilities for scheduling pods and are covered by SLAs. We recommend that you upgrade the cluster to an ACK Pro cluster. For more information, see https://www.alibabacloud.com/help/en/ack/overview-of-ack-pro-clusters#concept-2558837.
+          #     summary: "container {{ $labels.container }} Over 1,000 pending pods"
+          #   expr: |-
+          #     sum(sum(max_over_time(kube_pod_status_phase{ phase=~"Pending"}[5m])) by (pod)) > 1000
+          #   for: 1m
+          #   labels:
+          #     severity: critical
+          
+          # これもあっても対応しなさそうなのでなし
+          # - alert: Internal Frequent CPU throttling
+          #   annotations:
+          #     alert_title: "Internal {{ $labels.container }} Frequent CPU throttling"
+          #     description: |-
+          #       CPU throttling is frequently enforced on pods. This rule triggers alerts if the percentage of throttled CPU time slices within the last 3 minutes exceeds 25%.
+          #     runbook_url: |-
+          #       CPU throttling limits the CPU time slices that the processes in pods can use. This reduces the uptime of processes in the pods and may slow down the processes in the pods.
+          #       If this issue occurs, check whether the CPU limit of the pod is set to a small value. To resolve this issue, we recommend that you enable CPU Burst. For more information, see https://www.alibabacloud.com/help/en/ack/ack-managed-and-ack-dedicated/user-guide/cpu-burst#task-2158239. If you cluster contains multi-core ECS instances, we recommend that you enable topology-aware CPU scheduling to maximize the utilization of CPU fragments. For more information, see https://www.alibabacloud.com/help/en/ack/ack-managed-and-ack-dedicated/user-guide/topology-aware-cpu-scheduling#task-1935079.
+          #     summary: "container {{ $labels.container }} Frequent CPU throttling"
+          #   expr: |-
+          #     rate(container_cpu_cfs_throttled_seconds_total[3m]) * 100 > 25
+          #   for: 1m
+          #   labels:
+          #     severity: warning
+
+          # - alert: Internal CPU usage of pods higher than 80% #これは今後改善予定
+          #   annotations:
+          #     alert_title: "CPU usage 80% more: {{ $labels.namespace }}/{{ $labels.pod }}"
+          #     description: CPU usage 80% more: {{ $labels.namespace }}/{{ $labels.pod }}
+          #     runbook_url: https://www.alibabacloud.com/help/en/ack/ack-managed-and-ack-dedicated/user-guide/cpu-burst#task-2158239 
+          #     summary: "container {{ $labels.container }} CPU usage of pods higher than 80%"
+          #   expr: |-
+          #     100 * sum by(pod, namespace) (rate(container_cpu_usage_seconds_total{image!=""}[5m])) / sum by(pod, namespace) (container_spec_cpu_quota / container_spec_cpu_period) >= 80
+          #   for: 1m
+          #   labels:
+          #     severity: warning
+#これ微妙なのでなし
+      # - alert: Internal Deployment pod anomalies
+      #   annotations:
+      #     alert_title: "Internal {{ $labels.container }} Deployment pod anomalies"
+      #     description: |-
+      #       This rule triggers alerts if the number of replicated pods created by a Deployment is less than the specified value.
+      #       In the portal, click Alert Rule Set for Workload Exceptions and set the Deployment pod anomaly alert rule. For more information, see https://www.alibabacloud.com/help/en/ack/ack-managed-and-ack-dedicated/user-guide/alert-management#task-2056339.
+      #     runbook_url: |-
+      #       Check whether pods that are provisioned by Deployments fail to be launched.
+      #       If the pods fail to be launched or are in an abnormal state, troubleshoot the pods. For more information, see https://www.alibabacloud.com/help/en/ack/ack-managed-and-ack-dedicated/support/pod-troubleshooting#task-2187029.
+      #       If the pods fail to be launched or are in an abnormal state, submit a ticket(http://monitoring-master-ml:32300/), provide the cluster ID, and describe the issue to the technical support.
+      #     summary: "container {{ $labels.container }} Deployment pod anomalies"
+      #   expr: |-
+      #     kube_deployment_spec_replicas{} != kube_deployment_status_replicas_available{}
+      #   for: 1m
+      #   labels:
+      #     severity: critical
+      #これも微妙
+      # - alert: Internal DaemonSet pod anomaly
+      #   annotations:
+      #     alert_title: "Internal {{ $labels.container }} DaemonSet pod anomaly"
+      #     description: |-
+      #       This rule triggers alerts if the number of replicated pods created by a DaemonSet is less than the specified value.
+      #       In the portal, click Alert Rule Set for Workload Exceptions and set the DaemonSet pod anomaly alert rule. For more information, see https://www.alibabacloud.com/help/en/ack/ack-managed-and-ack-dedicated/user-guide/alert-management#task-2056339.
+      #     runbook_url: |-
+      #       Check whether pods that are provisioned by DaemonSets fail to be launched.
+      #       If the pods fail to be launched or are in an abnormal state, troubleshoot the pods. For more information, see https://www.alibabacloud.com/help/en/ack/ack-managed-and-ack-dedicated/support/pod-troubleshooting#task-2187029.
+      #       If the pods fail to be launched or are in an abnormal state, submit a ticket(http://monitoring-master-ml:32300/), provide the cluster ID, and describe the issue to the technical support.
+      #     summary: "container {{ $labels.container }} DaemonSet pod anomaly"
+      #   expr: |-
+      #     ((100 - kube_daemonset_status_number_ready{} / kube_daemonset_status_desired_number_scheduled{} * 100) or (kube_daemonset_status_desired_number_scheduled{} - kube_daemonset_status_current_number_scheduled{})) > 0
+      #   for: 1m
+      #   labels:
+      #     severity: critical
+      #これも微妙
+      # - alert: Internal DaemonSet pod scheduling errors
+      #   annotations:
+      #     alert_title: "Internal {{ $labels.container }} DaemonSet pod scheduling errors"
+      #     description: |-
+      #       This rule triggers alerts if scheduling errors occur on the pods that are provisioned by a DaemonSet.
+      #       In the portal, click Alert Rule Set for Workload Exceptions and set the DaemonSet pod scheduling errors alert rule. For more information, see https://www.alibabacloud.com/help/en/ack/ack-managed-and-ack-dedicated/user-guide/alert-management#task-2056339.
+      #     runbook_url: |-
+      #       Check whether pods that are provisioned by DaemonSets fail to be launched.
+      #       If the pods fail to be launched or are in an abnormal state, troubleshoot the pods. For more information, see https://www.alibabacloud.com/help/en/ack/ack-managed-and-ack-dedicated/support/pod-troubleshooting#task-2187029.
+      #       If the pods fail to be launched or are in an abnormal state, submit a ticket(http://monitoring-master-ml:32300/), provide the cluster ID, and describe the issue to the technical support.
+      #     summary: "container {{ $labels.container }} DaemonSet pod scheduling errors"
+      #   expr: |-
+      #     kube_daemonset_status_number_misscheduled{} > 0
+      #   for: 1m
+      #   labels:
+      #     severity: critical
+
+      # - alert: Internal Job execution failures
+      #   annotations:
+      #     alert_title: "Internal {{ $labels.container }} Job execution failures"
+      #     description: |-
+      #       This rule triggers alerts if a Job fails.
+      #       In the portal, click Alert Rule Set for Workload Exceptions and set the Job execution failures alert rule. For more information, see https://www.alibabacloud.com/help/en/ack/ack-managed-and-ack-dedicated/user-guide/alert-management#task-2056339.
+      #     runbook_url: |-
+      #       Check whether pods that are provisioned by DaemonSets fail to be launched.
+      #       If the pods fail to be launched or are in an abnormal state, troubleshoot the pods. For more information, see https://www.alibabacloud.com/help/en/ack/ack-managed-and-ack-dedicated/support/pod-troubleshooting#task-2187029.
+      #       If the pods fail to be launched or are in an abnormal state, submit a ticket(http://monitoring-master-ml:32300/), provide the cluster ID, and describe the issue to the technical support.
+      #     summary: "container {{ $labels.container }} Job execution failures"
+      #   expr: |-
+      #     kube_job_status_failed{} > 0
+      #   for: 1m
+      #   labels:
+      #     severity: critical
+# - alert: Internal Disk space less than 10%
+      #   annotations:
+      #     alert_title: "Internal {{ $labels.container }} Disk space less than 10%"
+      #     description: |-
+      #       This rule triggers alerts if the free space of a disk is less than 10%.
+      #       In the portal, click Alert Rule Set for Workload Exceptions and set the Node - Disk usage ≥ 85% alert rule. For more information, see https://www.alibabacloud.com/help/en/ack/ack-managed-and-ack-dedicated/user-guide/alert-management#task-2056339.
+      #     runbook_url: |-
+      #       Add nodes and disks. For more information, see the disk mounting section in https://www.alibabacloud.com/help/en/ack/ack-managed-and-ack-dedicated/user-guide/faq-about-disk-volumes#task-2100599.
+      #     summary: "container {{ $labels.container }} Disk space less than 10%"
+      #   expr: |-
+      #     ((node_filesystem_avail_bytes * 100) / node_filesystem_size_bytes) < 10
+      #   for: 1m
+      #   labels:
+      #     severity: critical
+
+
+      # - alert: Internal redmine memory check
+      #   annotations:
+      #     alert_title: "Internal {{ $labels.container }} memory usage 90% high"
+      #     description: "container {{ $labels.container }} memory usage 90% high"
+      #     runbook_url: https://runbooks.prometheus-operator.dev/runbooks/alertmanager/alertmanagerfailedreload
+      #     summary: "container memory usage high"
+      #   expr: |-
+      #     (container_memory_usage_bytes{container="my-redmine"} / container_spec_memory_limit_bytes{container="my-redmine"}) * 100 >= 90
+      #   for: 1m
+      #   labels:
+      #     severity: critical
+
+      # - alert: Internal redmine oom check
+      #   annotations:
+      #     alert_title: "Internal {{ $labels.container }} oom-kill"
+      #     description: "container {{ $labels.container }} oom-kill"
+      #     runbook_url: https://runbooks.prometheus-operator.dev/runbooks/alertmanager/alertmanagerfailedreload
+      #     summary: "container {{ $labels.container }} oom-kill"
+      #   expr: |-
+      #     increase(container_oom_events_total{container="my-redmine"}[1h]) > 0
+      #   for: 1m
+      #   labels:
+      #     severity: critical
